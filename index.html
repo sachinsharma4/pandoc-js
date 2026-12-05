@@ -1,17 +1,18 @@
+
 <!DOCTYPE html>
 <html lang="en" class="antialiased">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
   <title>Pandoc WASI Studio — Mobile Document Converter & IndexedDB VFS</title>
-
   <!-- Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-
   <!-- Tailwind CSS with Class-Based Dark Mode -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2pdf.js for client-side HTML-to-PDF rendering from Pandoc HTML5 output -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -39,7 +40,6 @@
       }
     };
   </script>
-
   <!-- Initialize theme immediately before first paint to prevent FOUC -->
   <script>
     (function() {
@@ -54,7 +54,6 @@
       } catch (e) {}
     })();
   </script>
-
   <style>
     /* Custom scrollbar styling for log terminal and preview panels */
     ::-webkit-scrollbar {
@@ -71,12 +70,10 @@
     ::-webkit-scrollbar-thumb:hover {
       background: rgba(148, 163, 184, 0.55);
     }
-
     /* Drawer & Overlay smooth transitions */
     .drawer-transition {
       transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     }
-
     /* Rendered HTML Preview Typography */
     .rendered-preview h1 { font-size: 1.65rem; font-weight: 700; margin: 0.75em 0 0.4em; line-height: 1.25; }
     .rendered-preview h2 { font-size: 1.35rem; font-weight: 600; margin: 0.75em 0 0.35em; border-bottom: 1px solid rgba(148,163,184,0.25); padding-bottom: 0.2em; }
@@ -96,16 +93,12 @@
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col overflow-x-hidden selection:bg-brand-500 selection:text-white">
-
   <!-- Toast Notification Container (Replaces alert/confirm) -->
   <div id="toast-container" class="fixed top-4 right-4 z-[70] flex flex-col gap-2 max-w-[92vw] sm:max-w-sm pointer-events-none"></div>
-
   <!-- Mobile Slide-Out Drawer Backdrop -->
   <div id="drawer-backdrop" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 hidden lg:hidden transition-opacity opacity-0" aria-hidden="true"></div>
-
   <!-- App Shell Container -->
   <div class="flex flex-1 min-h-screen relative">
-
     <!-- Slide-Out Left Navigation Drawer (Overlay on mobile/tablet, Docked on lg+ screens) -->
     <aside id="nav-drawer" class="drawer-transition fixed lg:sticky top-0 left-0 z-50 h-screen w-72 max-w-[82vw] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between -translate-x-full lg:translate-x-0 shadow-2xl lg:shadow-none">
       
@@ -123,7 +116,6 @@
               <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">WASI + IndexedDB VFS</span>
             </div>
           </div>
-
           <!-- Close Drawer Button (Mobile Only) -->
           <button id="drawer-close-btn" type="button" aria-label="Close Navigation Menu" class="lg:hidden p-2.5 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 min-w-[44px] min-h-[44px] flex items-center justify-center">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -131,7 +123,6 @@
             </svg>
           </button>
         </div>
-
         <!-- Navigation Links -->
         <nav class="p-3 space-y-1.5" aria-label="Main Navigation">
           <button type="button" data-nav="converter" class="nav-item w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-medium transition-all min-h-[46px] bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
@@ -143,7 +134,6 @@
             </span>
             <span class="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-md bg-brand-100 dark:bg-brand-500/20 text-brand-700 dark:text-brand-300">WASI</span>
           </button>
-
           <button type="button" data-nav="files" class="nav-item w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-all min-h-[46px]">
             <span class="flex items-center gap-3">
               <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -153,7 +143,6 @@
             </span>
             <span id="nav-file-count" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300">0</span>
           </button>
-
           <button type="button" data-nav="engine" class="nav-item w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-all min-h-[46px]">
             <span class="flex items-center gap-3">
               <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -164,7 +153,6 @@
             <span id="nav-log-count" class="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300">0</span>
           </button>
         </nav>
-
         <!-- Quick WASM Status Card inside Drawer -->
         <div class="mx-3 mt-4 p-3.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70">
           <div class="flex items-center justify-between mb-1.5">
@@ -182,7 +170,6 @@
           </button>
         </div>
       </div>
-
       <!-- Bottom Drawer Storage & Files API Info -->
       <div class="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
         <div class="flex items-center justify-between text-xs">
@@ -198,10 +185,8 @@
         </div>
       </div>
     </aside>
-
     <!-- Main Content Column -->
     <div class="flex-1 flex flex-col min-w-0 max-w-full">
-
       <!-- Sticky Mobile-First Top App Bar -->
       <header class="sticky top-0 z-30 h-16 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -211,13 +196,11 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
-
           <div class="min-w-0">
             <h1 id="header-view-title" class="text-base sm:text-lg font-bold tracking-tight truncate">Document Converter</h1>
             <p id="header-view-subtitle" class="text-xs text-slate-500 dark:text-slate-400 truncate hidden sm:block">Convert files offline in WebAssembly via browser_wasi_shim</p>
           </div>
         </div>
-
         <!-- Right Controls: WASM Status Pill + Night Mode Toggle -->
         <div class="flex items-center gap-2 shrink-0">
           <!-- WASM Status Badge -->
@@ -225,7 +208,6 @@
             <span id="header-wasm-indicator" class="w-2 h-2 rounded-full bg-amber-500"></span>
             <span id="header-wasm-text">Not Downloaded</span>
           </button>
-
           <!-- Night Mode Toggle Button -->
           <button type="button" id="theme-toggle-btn" aria-label="Toggle Night Mode" title="Toggle Night / Light Mode" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 transition min-w-[44px] min-h-[44px] flex items-center justify-center">
             <!-- Sun Icon (shown in dark mode) -->
@@ -239,7 +221,6 @@
           </button>
         </div>
       </header>
-
       <!-- Download Banner (Shown when pandoc.wasm is not yet downloaded or currently downloading) -->
       <div id="wasm-download-banner" class="bg-gradient-to-r from-brand-600 via-indigo-600 to-violet-600 text-white px-4 py-3 sm:px-6 shadow-sm">
         <div class="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -256,7 +237,6 @@
               </p>
             </div>
           </div>
-
           <div class="flex items-center gap-2 shrink-0">
             <button type="button" id="banner-download-btn" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white text-brand-700 hover:bg-indigo-50 font-semibold text-xs shadow-sm transition active:scale-95 flex items-center justify-center gap-2 min-h-[42px]">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -266,7 +246,6 @@
             </button>
           </div>
         </div>
-
         <!-- Live Banner Progress Bar (Visible during download) -->
         <div id="banner-progress-wrapper" class="max-w-6xl mx-auto mt-2.5 hidden">
           <div class="flex justify-between text-[11px] font-mono text-indigo-100 mb-1">
@@ -278,19 +257,15 @@
           </div>
         </div>
       </div>
-
       <!-- Main Workspace Area -->
       <main class="flex-1 p-3 sm:p-6 max-w-6xl w-full mx-auto space-y-6 pb-24">
-
         <!-- ========================================================= -->
         <!-- VIEW 1: DOCUMENT CONVERTER                                -->
         <!-- ========================================================= -->
         <section id="view-converter" class="space-y-5">
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-
             <!-- Left Column: Input Selection & Conversion Configuration -->
             <div class="lg:col-span-5 space-y-4">
-
               <!-- Step 1: Source File Card -->
               <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
                 <div class="flex items-center justify-between">
@@ -302,7 +277,6 @@
                     Browse VFS
                   </button>
                 </div>
-
                 <!-- Upload Dropzone / Action Buttons -->
                 <div id="conv-dropzone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 dark:hover:border-brand-400 rounded-2xl p-4 text-center transition-colors cursor-pointer bg-slate-50/70 dark:bg-slate-800/40">
                   <input type="file" id="conv-file-input" class="hidden" />
@@ -312,9 +286,8 @@
                     </svg>
                   </div>
                   <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">Tap to upload or drop any document</p>
-                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">MD, HTML, DOCX, EPUB, ODT, TEX, RST, ORG, RTF, CSV...</p>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">PDF, MD, HTML, DOCX, EPUB, ODT, TEX, RST, ORG, RTF, CSV...</p>
                 </div>
-
                 <!-- File System Access API Button (Progressive Enhancement) -->
                 <div class="grid grid-cols-2 gap-2">
                   <button type="button" id="conv-fs-open-btn" class="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 min-h-[42px]">
@@ -327,7 +300,6 @@
                     <option value="">-- Select from VFS --</option>
                   </select>
                 </div>
-
                 <!-- Selected File Info Pill -->
                 <div id="conv-selected-file-card" class="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
                   <div class="min-w-0">
@@ -337,20 +309,19 @@
                   <span id="conv-file-ext-badge" class="px-2 py-1 rounded-lg bg-brand-100 dark:bg-brand-500/20 text-brand-700 dark:text-brand-300 font-mono text-xs font-bold uppercase shrink-0">NONE</span>
                 </div>
               </div>
-
               <!-- Step 2: Format & Pandoc Options Card -->
               <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
                 <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
                   <span class="w-5 h-5 rounded-full bg-brand-100 dark:bg-brand-500/20 text-brand-700 dark:text-brand-300 text-xs flex items-center justify-center font-bold">2</span>
                   Format & Flags
                 </h2>
-
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <!-- Source Format -->
                   <div>
                     <label for="conv-from-format" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Source Format (-f)</label>
                     <select id="conv-from-format" class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500 min-h-[44px]">
                       <option value="auto">Auto-Detect (by extension)</option>
+                      <option value="pdf">PDF Document (pdf)</option>
                       <option value="markdown">Markdown (pandoc)</option>
                       <option value="gfm">GitHub Flavored Markdown (gfm)</option>
                       <option value="commonmark">CommonMark</option>
@@ -374,12 +345,12 @@
                       <option value="typst">Typst</option>
                     </select>
                   </div>
-
                   <!-- Target Format -->
                   <div>
                     <label for="conv-to-format" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Target Format (-t)</label>
                     <select id="conv-to-format" class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500 min-h-[44px]">
-                      <option value="html">HTML5 (.html)</option>
+                      <option value="pdf">PDF Document (.pdf)</option>
+                      <option value="html" selected>HTML5 (.html)</option>
                       <option value="markdown">Markdown (.md)</option>
                       <option value="gfm">GitHub Markdown (.md)</option>
                       <option value="docx">Word Document (.docx)</option>
@@ -402,30 +373,25 @@
                     </select>
                   </div>
                 </div>
-
                 <!-- Pandoc Flags Checkboxes -->
                 <div class="grid grid-cols-2 gap-2.5 pt-1">
                   <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer min-h-[44px]">
                     <input type="checkbox" id="opt-standalone" checked class="w-4 h-4 rounded text-brand-600 focus:ring-brand-500" />
                     <span class="text-xs font-medium">Standalone <code class="text-[10px] opacity-70">-s</code></span>
                   </label>
-
                   <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer min-h-[44px]">
                     <input type="checkbox" id="opt-toc" class="w-4 h-4 rounded text-brand-600 focus:ring-brand-500" />
                     <span class="text-xs font-medium">Table of Contents</span>
                   </label>
-
                   <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer min-h-[44px]">
                     <input type="checkbox" id="opt-number-sections" class="w-4 h-4 rounded text-brand-600 focus:ring-brand-500" />
                     <span class="text-xs font-medium">Number Sections</span>
                   </label>
-
                   <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer min-h-[44px]">
                     <input type="checkbox" id="opt-katex" class="w-4 h-4 rounded text-brand-600 focus:ring-brand-500" />
                     <span class="text-xs font-medium">KaTeX Math</span>
                   </label>
                 </div>
-
                 <!-- Convert Action Button -->
                 <button type="button" id="convert-now-btn" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-700 hover:to-indigo-700 text-white font-bold text-sm shadow-md shadow-brand-500/25 active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[48px]">
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -435,7 +401,6 @@
                 </button>
               </div>
             </div>
-
             <!-- Right Column: Output Preview, Export & VFS Save -->
             <div class="lg:col-span-7 flex flex-col">
               <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 flex-1 flex flex-col overflow-hidden shadow-xs min-h-[420px]">
@@ -447,14 +412,12 @@
                     <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100" id="output-filename-label">Converted Output</h2>
                     <span id="output-size-badge" class="hidden text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0 B</span>
                   </div>
-
                   <!-- View Mode Tabs (Rendered vs Raw) -->
                   <div class="flex items-center bg-slate-200/70 dark:bg-slate-800 p-1 rounded-xl">
                     <button type="button" id="tab-preview-rendered" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs transition">Rendered</button>
-                    <button type="button" id="tab-preview-raw" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">Raw Source</button>
+                    <button type="button" id="tab-preview-raw" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">Raw / Info</button>
                   </div>
                 </div>
-
                 <!-- Output Content Body -->
                 <div class="flex-1 relative overflow-auto p-4 sm:p-5 bg-white dark:bg-slate-950/50">
                   <!-- Empty Placeholder -->
@@ -466,17 +429,14 @@
                     </div>
                     <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">Ready for Document Conversion</p>
                     <p class="text-xs text-slate-500 dark:text-slate-400 max-w-sm mt-1">
-                      Select a source file, choose your target format (HTML, DOCX, EPUB, LaTeX, Markdown, etc.), and click <strong>Convert Document</strong>.
+                      Select a source file, choose your target format (PDF, HTML, DOCX, EPUB, LaTeX, Markdown, etc.), and click <strong>Convert Document</strong>.
                     </p>
                   </div>
-
                   <!-- Rendered HTML Preview -->
                   <div id="output-rendered-view" class="hidden rendered-preview text-sm text-slate-800 dark:text-slate-200 max-w-none"></div>
-
                   <!-- Raw Source / Binary Summary Preview -->
                   <pre id="output-raw-view" class="hidden font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words"></pre>
                 </div>
-
                 <!-- Output Action Footer (Save to VFS, Download, Files API Save As, Copy) -->
                 <div id="output-actions-bar" class="hidden p-3.5 sm:px-5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex flex-wrap items-center gap-2">
                   <button type="button" id="out-save-vfs-btn" class="flex-1 sm:flex-none py-2.5 px-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 min-h-[42px]">
@@ -485,18 +445,15 @@
                     </svg>
                     <span>Save to VFS</span>
                   </button>
-
                   <button type="button" id="out-download-btn" class="flex-1 sm:flex-none py-2.5 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 min-h-[42px]">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                     </svg>
                     <span>Download File</span>
                   </button>
-
                   <button type="button" id="out-fs-save-btn" class="py-2.5 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 min-h-[42px]">
                     <span>Save As (Files API)</span>
                   </button>
-
                   <button type="button" id="out-copy-btn" class="py-2.5 px-3 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 min-h-[42px]">
                     <span>Copy Text</span>
                   </button>
@@ -505,7 +462,6 @@
             </div>
           </div>
         </section>
-
         <!-- ========================================================= -->
         <!-- VIEW 2: INDEXEDDB VIRTUAL FILE SYSTEM & FILES API         -->
         <!-- ========================================================= -->
@@ -518,7 +474,6 @@
               <button type="button" data-folder="/converted" class="folder-filter-btn px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 min-h-[38px] shrink-0">/converted</button>
               <button type="button" data-folder="/uploads" class="folder-filter-btn px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 min-h-[38px] shrink-0">/uploads</button>
             </div>
-
             <div class="flex flex-wrap items-center gap-2">
               <input type="file" id="vfs-upload-input" multiple class="hidden" />
               <button type="button" id="vfs-upload-btn" class="py-2.5 px-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 min-h-[42px]">
@@ -527,23 +482,19 @@
                 </svg>
                 <span>Upload Files</span>
               </button>
-
               <button type="button" id="vfs-fs-import-btn" class="py-2.5 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5 min-h-[42px]">
                 <span>Import (Files API)</span>
               </button>
-
               <button type="button" id="vfs-new-file-btn" class="py-2.5 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5 min-h-[42px]">
                 <span>+ New Text File</span>
               </button>
             </div>
           </div>
-
           <!-- File List Grid -->
           <div id="vfs-file-list" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <!-- Populated dynamically from IndexedDB -->
           </div>
         </section>
-
         <!-- ========================================================= -->
         <!-- VIEW 3: WASM ENGINE & LIVE SYSTEM LOGGER                  -->
         <!-- ========================================================= -->
@@ -560,7 +511,6 @@
                   Source: https://unpkg.com/pandoc-wasm@1.1.0/src/pandoc.wasm
                 </p>
               </div>
-
               <div class="flex flex-wrap items-center gap-2">
                 <button type="button" id="engine-download-btn" class="py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-xs flex items-center gap-2 min-h-[44px]">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -568,13 +518,11 @@
                   </svg>
                   <span>Download pandoc.wasm</span>
                 </button>
-
                 <button type="button" id="engine-clear-cache-btn" class="py-2.5 px-3.5 rounded-xl border border-rose-300 dark:border-rose-800/70 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold min-h-[44px]">
                   Clear WASM Cache
                 </button>
               </div>
             </div>
-
             <!-- Metrics Grid -->
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
               <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
@@ -595,7 +543,6 @@
               </div>
             </div>
           </div>
-
           <!-- Full System Logger Terminal -->
           <div class="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 overflow-hidden shadow-lg">
             <div class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2">
@@ -611,11 +558,9 @@
             <div id="full-log-output" class="p-4 font-mono text-xs leading-relaxed h-[380px] overflow-y-auto space-y-1.5 select-text"></div>
           </div>
         </section>
-
       </main>
     </div>
   </div>
-
   <!-- Collapsible Bottom Mini-Logger Bar (Always accessible across views) -->
   <div id="mini-logger-bar" class="fixed bottom-0 left-0 lg:left-72 right-0 z-20 bg-slate-900/95 backdrop-blur-md text-slate-200 border-t border-slate-800 transition-all">
     <div class="max-w-6xl mx-auto px-3 sm:px-6 h-11 flex items-center justify-between gap-3">
@@ -628,7 +573,6 @@
       </button>
     </div>
   </div>
-
   <!-- Modal for Creating / Editing Text Files in IndexedDB VFS -->
   <div id="editor-modal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs hidden items-center justify-center p-3 sm:p-6">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
@@ -640,7 +584,6 @@
           </svg>
         </button>
       </div>
-
       <div class="p-4 space-y-3 overflow-y-auto flex-1">
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2">
@@ -656,20 +599,17 @@
             </select>
           </div>
         </div>
-
         <div>
           <label for="editor-content" class="block text-xs font-semibold mb-1">Content</label>
           <textarea id="editor-content" rows="12" placeholder="Write Markdown, HTML, LaTeX, CSV, or plain text here..." class="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
         </div>
       </div>
-
       <div class="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex justify-end gap-2">
         <button type="button" id="editor-cancel-btn" class="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold min-h-[42px]">Cancel</button>
         <button type="button" id="editor-save-btn" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold min-h-[42px]">Save to IndexedDB</button>
       </div>
     </div>
   </div>
-
   <!-- ===================================================================== -->
   <!-- APPLICATION LOGIC (ES MODULE WITH @bjorn3/browser_wasi_shim & IDB)    -->
   <!-- ===================================================================== -->
@@ -696,7 +636,26 @@
       }
       throw new Error('Could not load @bjorn3/browser_wasi_shim from CDN.');
     }
-
+    /**
+     * Lazy-loads PDF.js (`pdfjs-dist`) for extracting structured text, headings,
+     * and paragraphs from input `.pdf` documents prior to Pandoc WASI conversion.
+     */
+    let PdfJsLib = null;
+    async function loadPdfJs() {
+      if (PdfJsLib) return PdfJsLib;
+      const pdfjsUrl = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs';
+      const workerUrl = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs';
+      try {
+        logEvent('PDF', 'Loading pdf.js runtime for PDF text & structure extraction...');
+        PdfJsLib = await import(pdfjsUrl);
+        PdfJsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+        logEvent('PDF', 'pdf.js runtime initialized successfully.');
+        return PdfJsLib;
+      } catch (err) {
+        logEvent('ERROR', `Failed loading pdf.js: ${err.message}`);
+        throw new Error('Could not load pdf.js library from CDN.');
+      }
+    }
     // =========================================================================
     // 1. LIVE LOGGER SYSTEM
     // =========================================================================
@@ -704,25 +663,22 @@
     const fullLogOutput = document.getElementById('full-log-output');
     const miniLogLatest = document.getElementById('mini-log-latest');
     const navLogCount = document.getElementById('nav-log-count');
-
     const LOG_COLORS = {
       INFO: 'text-sky-400',
       DOWNLOAD: 'text-amber-300',
       WASI: 'text-purple-400',
       PANDOC: 'text-emerald-400',
+      PDF: 'text-rose-300',
       IDB: 'text-indigo-300',
       ERROR: 'text-rose-400 font-semibold'
     };
-
     function logEvent(category, message) {
       const now = new Date();
       const ts = now.toTimeString().split(' ')[0] + '.' + String(now.getMilliseconds()).padStart(3, '0');
       const entry = { ts, category, message };
       logs.push(entry);
-
       if (navLogCount) navLogCount.textContent = String(logs.length);
       if (miniLogLatest) miniLogLatest.textContent = `[${ts}] [${category}] ${message}`;
-
       if (fullLogOutput) {
         const line = document.createElement('div');
         line.className = 'flex items-start gap-2 border-b border-slate-900/80 pb-1';
@@ -736,7 +692,6 @@
         fullLogOutput.scrollTop = fullLogOutput.scrollHeight;
       }
     }
-
     function escapeHtml(str) {
       return String(str)
         .replace(/&/g, '&amp;')
@@ -744,7 +699,6 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
     }
-
     function formatBytes(bytes) {
       if (!bytes || bytes === 0) return '0 B';
       const k = 1024;
@@ -752,7 +706,6 @@
       const i = Math.floor(Math.log(bytes) / Math.log(k));
       return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
     }
-
     // Toast notification helper (never uses alert())
     function showToast(title, message, type = 'info') {
       const container = document.getElementById('toast-container');
@@ -780,7 +733,6 @@
         setTimeout(() => toast.remove(), 250);
       }, 4500);
     }
-
     // =========================================================================
     // 2. INDEXEDDB VIRTUAL FILESYSTEM & WASM BINARY CACHE (`PandocStudioVFS`)
     // =========================================================================
@@ -788,12 +740,10 @@
     const DB_VERSION = 1;
     const STORE_FILES = 'files';
     const STORE_SYSTEM = 'system_blobs';
-
     class IndexedDBVFS {
       constructor() {
         this.db = null;
       }
-
       async open() {
         if (this.db) return this.db;
         return new Promise((resolve, reject) => {
@@ -821,7 +771,6 @@
           };
         });
       }
-
       async putFile(fileRecord) {
         const db = await this.open();
         return new Promise((resolve, reject) => {
@@ -844,7 +793,6 @@
           tx.onerror = () => reject(tx.error);
         });
       }
-
       async getFile(id) {
         const db = await this.open();
         return new Promise((resolve, reject) => {
@@ -854,7 +802,6 @@
           req.onerror = () => reject(req.error);
         });
       }
-
       async getAllFiles() {
         const db = await this.open();
         return new Promise((resolve, reject) => {
@@ -868,7 +815,6 @@
           req.onerror = () => reject(req.error);
         });
       }
-
       async deleteFile(id) {
         const db = await this.open();
         return new Promise((resolve, reject) => {
@@ -881,7 +827,6 @@
           tx.onerror = () => reject(tx.error);
         });
       }
-
       async saveSystemBlob(key, arrayBuffer, meta = {}) {
         const db = await this.open();
         return new Promise((resolve, reject) => {
@@ -897,7 +842,6 @@
           tx.onerror = () => reject(tx.error);
         });
       }
-
       async getSystemBlob(key) {
         const db = await this.open();
         return new Promise((resolve, reject) => {
@@ -907,7 +851,6 @@
           req.onerror = () => reject(req.error);
         });
       }
-
       async deleteSystemBlob(key) {
         const db = await this.open();
         return new Promise((resolve, reject) => {
@@ -918,25 +861,18 @@
         });
       }
     }
-
     const vfs = new IndexedDBVFS();
-
     // Seed sample files on first launch so user can test immediately
     async function seedInitialSampleFiles() {
       const existing = await vfs.getAllFiles();
       if (existing.length > 0) return;
-
       const encoder = new TextEncoder();
       const welcomeMd = `# Welcome to Pandoc WASI Studio
-
 This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`PandocStudioVFS\`).
-
 ## Key Features
-
 - **100% Client-Side Conversion**: Powered by \`pandoc.wasm\` and \`@bjorn3/browser_wasi_shim\`.
 - **Mobile-First Drawer UI**: Optimized for touchscreens, tablets, and desktops with Night Mode.
 - **Persistent VFS**: Upload, edit, convert, and export documents using the File System Access API.
-
 ## Sample Comparison Table
 
 | Format | Extension | Use Case |
@@ -948,7 +884,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
 
 > "Universal markup conversion running natively in WebAssembly."
 `;
-
       const notesHtml = `<!DOCTYPE html>
 <html>
 <head><title>Project Architecture Notes</title></head>
@@ -962,30 +897,74 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
   </ul>
 </body>
 </html>`;
-
       await vfs.putFile({
         name: 'welcome.md',
         folder: '/docs',
         mimeType: 'text/markdown',
         data: encoder.encode(welcomeMd).buffer
       });
-
       await vfs.putFile({
         name: 'notes.html',
         folder: '/docs',
         mimeType: 'text/html',
         data: encoder.encode(notesHtml).buffer
       });
-
-      logEvent('IDB', 'Seeded 2 sample documents (/docs/welcome.md, /docs/notes.html)');
+      // Generate a valid minimal single-page sample PDF so users can test PDF -> Markdown/DOCX immediately
+      const samplePdfBuffer = buildMinimalSamplePdf([
+        'Pandoc WASI Studio Sample PDF',
+        'This sample PDF lives in your IndexedDB VFS (/docs/sample.pdf).',
+        'You can preview it inline or convert it to Markdown, HTML, DOCX, or LaTeX!'
+      ]);
+      await vfs.putFile({
+        name: 'sample.pdf',
+        folder: '/docs',
+        mimeType: 'application/pdf',
+        data: samplePdfBuffer
+      });
+      logEvent('IDB', 'Seeded 3 sample documents (/docs/welcome.md, /docs/notes.html, /docs/sample.pdf)');
     }
-
+    /**
+     * Builds a clean, standards-compliant single-page PDF 1.4 ArrayBuffer without
+     * requiring external network calls, used to seed `/docs/sample.pdf`.
+     */
+    function buildMinimalSamplePdf(lines) {
+      const escapePdfText = (s) => s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+      let contentStream = 'BT\n/F1 16 Tf\n50 740 Td\n';
+      lines.forEach((line, idx) => {
+        if (idx === 0) {
+          contentStream += `(${escapePdfText(line)}) Tj\n/F1 11 Tf\n0 -28 Td\n`;
+        } else {
+          contentStream += `(${escapePdfText(line)}) Tj\n0 -18 Td\n`;
+        }
+      });
+      contentStream += 'ET';
+      const objects = [
+        '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+        '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+        '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+        `4 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}\nendstream\nendobj\n`,
+        '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n'
+      ];
+      let pdf = '%PDF-1.4\n';
+      const offsets = [0];
+      for (const obj of objects) {
+        offsets.push(pdf.length);
+        pdf += obj;
+      }
+      const xrefOffset = pdf.length;
+      pdf += `xref\n0 ${objects.length + 1}\n`;
+      pdf += '0000000000 65535 f \n';
+      for (let i = 1; i < offsets.length; i++) {
+        pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+      }
+      pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+      return new TextEncoder().encode(pdf).buffer;
+    }
     // =========================================================================
     // 3. PANDOC.WASM DOWNLOADER, CACHE & WASI EXECUTION ENGINE
     // =========================================================================
     const PANDOC_WASM_URL = 'https://unpkg.com/pandoc-wasm@1.1.0/src/pandoc.wasm';
     const WASM_CACHE_KEY = 'pandoc_wasm_1_1_0';
-
     const wasmState = {
       status: 'not_downloaded', // 'not_downloaded' | 'downloading' | 'compiling' | 'ready' | 'error'
       wasmBytes: null,          // ArrayBuffer
@@ -996,7 +975,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       isDownloading: false,
       isConverting: false
     };
-
     function updateWasmUI() {
       const badge = document.getElementById('header-wasm-badge');
       const indicator = document.getElementById('header-wasm-indicator');
@@ -1008,7 +986,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       const metricSize = document.getElementById('metric-wasm-size');
       const metricCompile = document.getElementById('metric-compile-time');
       const metricAbi = document.getElementById('metric-abi-mode');
-
       if (wasmState.wasmBytes) {
         metricSize.textContent = formatBytes(wasmState.wasmBytes.byteLength);
       } else {
@@ -1016,43 +993,34 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       }
       metricCompile.textContent = wasmState.compileMs ? `${wasmState.compileMs} ms` : '—';
       metricAbi.textContent = wasmState.abiMode;
-
       if (wasmState.status === 'ready') {
         badge.className = 'px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-all min-h-[36px] bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
         indicator.className = 'w-2 h-2 rounded-full bg-emerald-500';
         text.textContent = 'WASM Ready';
-
         drawerDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
         drawerDesc.textContent = `Cached & compiled (${formatBytes(wasmState.wasmBytes?.byteLength || 0)}). Ready for offline conversion.`;
         document.getElementById('drawer-download-wasm-btn').querySelector('span').textContent = 'Re-download pandoc.wasm';
-
         enginePill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300';
         enginePill.textContent = 'Ready';
-
         banner.classList.add('hidden');
       } else if (wasmState.status === 'downloading' || wasmState.status === 'compiling') {
         badge.className = 'px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-all min-h-[36px] bg-brand-50 text-brand-800 border-brand-200 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-500/30';
         indicator.className = 'w-2 h-2 rounded-full bg-brand-500 animate-ping';
         text.textContent = wasmState.status === 'downloading' ? 'Downloading...' : 'Compiling...';
-
         enginePill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand-100 text-brand-800 dark:bg-brand-500/20 dark:text-brand-300';
         enginePill.textContent = wasmState.status === 'downloading' ? 'Downloading' : 'Compiling';
       } else {
         badge.className = 'px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-all min-h-[36px] bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30';
         indicator.className = 'w-2 h-2 rounded-full bg-amber-500';
         text.textContent = 'Not Downloaded';
-
         drawerDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500';
         drawerDesc.textContent = 'Binary not loaded (~58 MB). Click below to download & cache in IndexedDB.';
         document.getElementById('drawer-download-wasm-btn').querySelector('span').textContent = 'Download pandoc.wasm';
-
         enginePill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300';
         enginePill.textContent = 'Not Downloaded';
-
         banner.classList.remove('hidden');
       }
     }
-
     /**
      * Compiles the ArrayBuffer into a WebAssembly.Module and inspects exports
      * to determine whether pandoc.wasm uses GHC Reactor exports (wasm_main) or WASI _start.
@@ -1061,18 +1029,14 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       wasmState.status = 'compiling';
       updateWasmUI();
       logEvent('PANDOC', `Compiling WebAssembly module (${formatBytes(arrayBuffer.byteLength)})...`);
-
       const t0 = performance.now();
       const module = await WebAssembly.compile(arrayBuffer);
       const elapsed = Math.round(performance.now() - t0);
-
       wasmState.wasmBytes = arrayBuffer;
       wasmState.wasmModule = module;
       wasmState.compileMs = elapsed;
-
       const exportNames = WebAssembly.Module.exports(module).map(e => e.name);
       logEvent('PANDOC', `WebAssembly.compile succeeded in ${elapsed} ms. Exports: [${exportNames.slice(0, 8).join(', ')}${exportNames.length > 8 ? '...' : ''}]`);
-
       if (exportNames.includes('wasm_main') && exportNames.includes('hs_init_with_rtsopts')) {
         wasmState.abiMode = 'GHC Reactor (wasm_main)';
       } else if (exportNames.includes('_start')) {
@@ -1080,12 +1044,10 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       } else {
         wasmState.abiMode = 'Custom WASI Reactor';
       }
-
       wasmState.status = 'ready';
       updateWasmUI();
       logEvent('PANDOC', `Pandoc WASI engine ready (ABI: ${wasmState.abiMode})`);
     }
-
     /**
      * Checks IndexedDB on startup for a previously cached pandoc.wasm binary.
      * Does NOT trigger network download automatically — strictly waits for user click.
@@ -1106,7 +1068,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         updateWasmUI();
       }
     }
-
     /**
      * Explicitly downloads pandoc.wasm from unpkg ONLY when user clicks Download,
      * streaming chunks, logging progress milestones, caching in IndexedDB, and compiling.
@@ -1116,31 +1077,24 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         showToast('Download in Progress', 'pandoc.wasm is already downloading. Check the Logger for live progress.', 'info');
         return;
       }
-
       wasmState.isDownloading = true;
       wasmState.status = 'downloading';
       updateWasmUI();
-
       const progressWrapper = document.getElementById('banner-progress-wrapper');
       const progressLabel = document.getElementById('banner-progress-label');
       const progressPct = document.getElementById('banner-progress-pct');
       const progressBar = document.getElementById('banner-progress-bar');
       const bannerText = document.getElementById('banner-status-text');
-
       progressWrapper.classList.remove('hidden');
       bannerText.textContent = 'Streaming pandoc.wasm from unpkg.com...';
       logEvent('DOWNLOAD', `Initiating GET request to ${PANDOC_WASM_URL}`);
-
       const startTime = performance.now();
-
       try {
         const response = await fetch(PANDOC_WASM_URL, { mode: 'cors' });
         logEvent('DOWNLOAD', `HTTP ${response.status} ${response.statusText} | Content-Type: ${response.headers.get('content-type') || 'application/wasm'}`);
-
         if (!response.ok) {
           throw new Error(`HTTP ${response.status} ${response.statusText}`);
         }
-
         const contentLengthHeader = response.headers.get('content-length');
         const totalBytes = contentLengthHeader ? parseInt(contentLengthHeader, 10) : 0;
         if (totalBytes > 0) {
@@ -1148,29 +1102,23 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         } else {
           logEvent('DOWNLOAD', 'Content-Length header omitted by CDN; streaming chunks dynamically...');
         }
-
         const reader = response.body.getReader();
         const chunks = [];
         let receivedBytes = 0;
         let lastLoggedPct = -10;
         let lastLoggedMb = 0;
-
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-
           chunks.push(value);
           receivedBytes += value.byteLength;
-
           const elapsedSec = Math.max(0.05, (performance.now() - startTime) / 1000);
           const speedMBs = (receivedBytes / (1024 * 1024)) / elapsedSec;
-
           if (totalBytes > 0) {
             const pct = Math.min(100, Math.round((receivedBytes / totalBytes) * 100));
             progressBar.style.width = `${pct}%`;
             progressPct.textContent = `${pct}%`;
             progressLabel.textContent = `${formatBytes(receivedBytes)} / ${formatBytes(totalBytes)} (${speedMBs.toFixed(2)} MB/s)`;
-
             if (pct >= lastLoggedPct + 10) {
               lastLoggedPct = pct;
               logEvent('DOWNLOAD', `Progress: ${pct}% (${formatBytes(receivedBytes)} / ${formatBytes(totalBytes)}) @ ${speedMBs.toFixed(2)} MB/s`);
@@ -1180,17 +1128,14 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
             progressBar.style.width = '75%';
             progressPct.textContent = formatBytes(receivedBytes);
             progressLabel.textContent = `Downloaded ${formatBytes(receivedBytes)} (${speedMBs.toFixed(2)} MB/s)`;
-
             if (mbDownloaded >= lastLoggedMb + 5) {
               lastLoggedMb = mbDownloaded;
               logEvent('DOWNLOAD', `Streamed ${formatBytes(receivedBytes)} @ ${speedMBs.toFixed(2)} MB/s...`);
             }
           }
         }
-
         const totalDurationSec = ((performance.now() - startTime) / 1000).toFixed(2);
         logEvent('DOWNLOAD', `Stream complete: ${formatBytes(receivedBytes)} received in ${totalDurationSec}s. Assembling ArrayBuffer...`);
-
         // Merge chunks into single Uint8Array / ArrayBuffer
         const fullBuffer = new Uint8Array(receivedBytes);
         let offset = 0;
@@ -1198,7 +1143,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
           fullBuffer.set(chunk, offset);
           offset += chunk.byteLength;
         }
-
         // Verify WASM magic header (\0asm)
         if (
           fullBuffer.byteLength < 8 ||
@@ -1210,17 +1154,14 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
           throw new Error('Downloaded payload does not have valid WebAssembly magic bytes (\\0asm).');
         }
         logEvent('DOWNLOAD', 'Verified WebAssembly binary magic header (0x00 0x61 0x73 0x6D).');
-
         // Persist in IndexedDB so future visits don't need to re-download
         progressLabel.textContent = 'Caching pandoc.wasm into IndexedDB...';
         await vfs.saveSystemBlob(WASM_CACHE_KEY, fullBuffer.buffer, { sourceUrl: PANDOC_WASM_URL });
         logEvent('IDB', `Cached pandoc.wasm (${formatBytes(fullBuffer.byteLength)}) in IndexedDB store "${STORE_SYSTEM}"`);
-
         // Compile WebAssembly module
         progressLabel.textContent = 'Compiling WebAssembly module...';
         await compilePandocModule(fullBuffer.buffer);
         await updateStorageQuotaUI();
-
         showToast('pandoc.wasm Ready!', `Downloaded (${formatBytes(fullBuffer.byteLength)}) and cached offline.`, 'success');
       } catch (err) {
         wasmState.status = 'error';
@@ -1232,7 +1173,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         progressWrapper.classList.add('hidden');
       }
     }
-
     /**
      * Runs Pandoc inside `@bjorn3/browser_wasi_shim` with virtual PreopenDirectory.
      * Supports both GHC Wasm Reactor ABI (`hs_init_with_rtsopts` + `wasm_main`) and
@@ -1242,10 +1182,8 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       if (!wasmState.wasmModule) {
         throw new Error('pandoc.wasm is not downloaded yet. Click "Download pandoc.wasm" first.');
       }
-
       const shim = await loadWasiShim();
       const { WASI, File, OpenFile, ConsoleStdout, PreopenDirectory } = shim;
-
       // Build CLI arguments
       const cliArgs = ['pandoc.wasm', `/work/${inputFileName}`];
       if (fromFormat && fromFormat !== 'auto') {
@@ -1258,9 +1196,7 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       for (const flag of flags) {
         cliArgs.push(flag);
       }
-
       logEvent('PANDOC', `Executing: ${cliArgs.join(' ')}`);
-
       // Create virtual WASI filesystem entries inside `/work`
       const inputFileObj = new File(new Uint8Array(inputBytes));
       const outputFileObj = new File(new Uint8Array(0));
@@ -1268,15 +1204,12 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         [inputFileName, inputFileObj],
         [outputFileName, outputFileObj]
       ]);
-
       const workDir = new PreopenDirectory('/work', workDirMap);
       const rootDir = new PreopenDirectory('/', new Map([
         ['work', workDir.dir]
       ]));
-
       const stderrChunks = [];
       const stdoutChunks = [];
-
       const fds = [
         new OpenFile(new File(new Uint8Array(0))), // fd 0: stdin
         ConsoleStdout.lineBuffered((msg) => {
@@ -1290,33 +1223,26 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         rootDir,
         workDir
       ];
-
       const exportNames = WebAssembly.Module.exports(wasmState.wasmModule).map(e => e.name);
       const isGhcReactor = exportNames.includes('wasm_main') && exportNames.includes('hs_init_with_rtsopts');
-
       const tStart = performance.now();
-
       if (isGhcReactor) {
         // GHC Wasm Reactor execution (pandoc-wasm 1.1.0 style)
         const wasi = new WASI(cliArgs, ['LC_ALL=C.UTF-8'], fds, { debug: false });
         const instance = await WebAssembly.instantiate(wasmState.wasmModule, {
           wasi_snapshot_preview1: wasi.wasiImport
         });
-
         wasi.inst = instance;
         if (typeof instance.exports._initialize === 'function') {
           instance.exports._initialize();
         }
-
         const encoder = new TextEncoder();
         const memory = instance.exports.memory;
         const malloc = instance.exports.malloc;
         const free = instance.exports.free;
-
         if (typeof malloc !== 'function') {
           throw new Error('GHC Reactor module missing malloc export.');
         }
-
         // Helper to allocate C string in Wasm linear memory
         const allocCStr = (str) => {
           const encoded = encoder.encode(str + '\0');
@@ -1324,7 +1250,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
           new Uint8Array(memory.buffer, ptr, encoded.length).set(encoded);
           return ptr;
         };
-
         // Initialize Haskell RTS with heap options
         const rtsArgs = ['pandoc.wasm', '+RTS', '-H64m', '-RTS'];
         const rtsArgPtrs = rtsArgs.map(allocCStr);
@@ -1333,18 +1258,14 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         const view32 = new DataView(memory.buffer);
         rtsArgPtrs.forEach((p, idx) => view32.setUint32(rtsArgvPtr + idx * 4, p, true));
         view32.setInt32(rtsArgcPtr, rtsArgPtrs.length, true);
-
         instance.exports.hs_init_with_rtsopts(rtsArgcPtr, rtsArgvPtr);
-
         // Pass CLI args string to wasm_main(argsPtr, argsLen)
         const joinedArgs = cliArgs.slice(1).join(' ');
         const argsBytes = encoder.encode(joinedArgs);
         const argsPtr = malloc(argsBytes.length);
         new Uint8Array(memory.buffer, argsPtr, argsBytes.length).set(argsBytes);
-
         logEvent('WASI', `Invoking GHC wasm_main("${joinedArgs}")...`);
         instance.exports.wasm_main(argsPtr, argsBytes.length);
-
         if (typeof free === 'function') {
           free(argsPtr);
           rtsArgPtrs.forEach(free);
@@ -1357,7 +1278,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         const instance = await WebAssembly.instantiate(wasmState.wasmModule, {
           wasi_snapshot_preview1: wasi.wasiImport
         });
-
         logEvent('WASI', 'Starting WASI command instance (_start)...');
         const exitCode = wasi.start(instance);
         logEvent('WASI', `Process exited with code ${exitCode}`);
@@ -1365,18 +1285,15 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
           throw new Error(stderrChunks.join('\n') || `Pandoc exited with code ${exitCode}`);
         }
       }
-
       // Extract converted bytes from the virtual output File inside `/work`
       const resultEntry = workDir.dir.contents.get(outputFileName);
       if (!resultEntry || !resultEntry.data || resultEntry.data.byteLength === 0) {
         const errMsg = stderrChunks.join('\n') || 'Pandoc produced an empty output file. Check source format compatibility.';
         throw new Error(errMsg);
       }
-
       const elapsedMs = Math.round(performance.now() - tStart);
       const outputBytes = new Uint8Array(resultEntry.data).buffer;
       logEvent('PANDOC', `Conversion finished in ${elapsedMs} ms -> ${outputFileName} (${formatBytes(outputBytes.byteLength)})`);
-
       return {
         outputBytes,
         elapsedMs,
@@ -1384,11 +1301,154 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         stdout: stdoutChunks.join('\n')
       };
     }
-
+    // =========================================================================
+    // 3B. BIDIRECTIONAL PDF PIPELINE (PDF.JS INPUT & HTML2PDF OUTPUT)
+    // =========================================================================
+    /**
+     * Extracts structured Markdown from a binary PDF ArrayBuffer using pdf.js.
+     * Detects larger font sizes as Markdown headings (`#`, `##`) and preserves
+     * page breaks and paragraph flow before feeding into `pandoc.wasm`.
+     */
+    async function extractPdfToMarkdown(pdfArrayBuffer, fileName) {
+      const pdfjs = await loadPdfJs();
+      logEvent('PDF', `Parsing "${fileName}" (${formatBytes(pdfArrayBuffer.byteLength)}) with pdf.js...`);
+      const loadingTask = pdfjs.getDocument({ data: new Uint8Array(pdfArrayBuffer.slice(0)) });
+      const pdfDoc = await loadingTask.promise;
+      const numPages = pdfDoc.numPages;
+      logEvent('PDF', `Loaded PDF document: ${numPages} page(s) detected.`);
+      const mdSections = [];
+      for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+        const page = await pdfDoc.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        const items = textContent.items || [];
+        if (items.length === 0) {
+          logEvent('PDF', `Page ${pageNum}/${numPages}: No selectable text items found.`);
+          continue;
+        }
+        // Compute median font height on page to detect headings heuristically
+        const heights = items
+          .map(it => Math.abs(it.transform ? it.transform[3] : 0))
+          .filter(h => h > 0)
+          .sort((a, b) => a - b);
+        const medianHeight = heights.length ? heights[Math.floor(heights.length / 2)] : 11;
+        let pageLines = [];
+        let currentLine = '';
+        let lastY = null;
+        let currentLineMaxH = 0;
+        for (const item of items) {
+          const str = item.str || '';
+          const y = item.transform ? item.transform[5] : 0;
+          const h = Math.abs(item.transform ? item.transform[3] : medianHeight);
+          if (lastY !== null && Math.abs(y - lastY) > Math.max(5, medianHeight * 0.45)) {
+            const trimmed = currentLine.trim();
+            if (trimmed) {
+              if (currentLineMaxH >= medianHeight * 1.45 && trimmed.length < 120) {
+                pageLines.push(`\n# ${trimmed}\n`);
+              } else if (currentLineMaxH >= medianHeight * 1.2 && trimmed.length < 120) {
+                pageLines.push(`\n## ${trimmed}\n`);
+              } else {
+                pageLines.push(trimmed);
+              }
+            }
+            // Extra vertical gap signals paragraph break
+            if (Math.abs(y - lastY) > medianHeight * 1.75) {
+              pageLines.push('');
+            }
+            currentLine = str;
+            currentLineMaxH = h;
+          } else {
+            const needsSpace = currentLine && !currentLine.endsWith(' ') && !str.startsWith(' ');
+            currentLine += (needsSpace ? ' ' : '') + str;
+            currentLineMaxH = Math.max(currentLineMaxH, h);
+          }
+          lastY = y;
+        }
+        if (currentLine.trim()) {
+          const trimmed = currentLine.trim();
+          if (currentLineMaxH >= medianHeight * 1.45 && trimmed.length < 120) {
+            pageLines.push(`\n# ${trimmed}\n`);
+          } else if (currentLineMaxH >= medianHeight * 1.2 && trimmed.length < 120) {
+            pageLines.push(`\n## ${trimmed}\n`);
+          } else {
+            pageLines.push(trimmed);
+          }
+        }
+        const pageText = pageLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+        if (pageText) {
+          mdSections.push(numPages > 1 ? `<!-- Page ${pageNum} -->\n${pageText}` : pageText);
+        }
+        logEvent('PDF', `Extracted page ${pageNum}/${numPages} (${pageText.length} chars)`);
+      }
+      const fullMarkdown = mdSections.join('\n\n---\n\n') || `# ${getBaseName(fileName)}\n\n*(No extractable text found in PDF)*`;
+      logEvent('PDF', `PDF extraction complete: generated ${fullMarkdown.length} chars of intermediate Markdown.`);
+      return new TextEncoder().encode(fullMarkdown).buffer;
+    }
+    /**
+     * Converts clean HTML5 generated by `pandoc.wasm` into a binary `.pdf` ArrayBuffer
+     * using `html2pdf.js` (html2canvas + jsPDF) with clean print typography.
+     */
+    async function renderHtmlToPdfBytes(htmlString, outputFileName) {
+      if (typeof window.html2pdf !== 'function') {
+        throw new Error('html2pdf.js library failed to load. Check network connection.');
+      }
+      logEvent('PDF', `Rendering Pandoc HTML5 output into paginated PDF ("${outputFileName}")...`);
+      // Extract body markup if full standalone HTML document was returned
+      const bodyMatch = htmlString.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+      const innerMarkup = bodyMatch ? bodyMatch[1] : htmlString;
+      // Create an isolated print container styled for crisp A4/Letter PDF output
+      const sandbox = document.createElement('div');
+      sandbox.style.position = 'fixed';
+      sandbox.style.left = '-10000px';
+      sandbox.style.top = '0';
+      sandbox.style.width = '794px'; // A4 width at 96 DPI
+      sandbox.style.background = '#ffffff';
+      sandbox.style.color = '#0f172a';
+      sandbox.style.padding = '36px 44px';
+      sandbox.style.fontFamily = "'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
+      sandbox.style.fontSize = '12pt';
+      sandbox.style.lineHeight = '1.6';
+      sandbox.innerHTML = `
+        <style>
+          .pdf-export-root h1 { font-size: 22pt; font-weight: 700; margin: 0 0 12pt; color: #0f172a; border-bottom: 1.5pt solid #e2e8f0; padding-bottom: 6pt; }
+          .pdf-export-root h2 { font-size: 16pt; font-weight: 600; margin: 16pt 0 8pt; color: #1e293b; }
+          .pdf-export-root h3 { font-size: 13pt; font-weight: 600; margin: 12pt 0 6pt; color: #334155; }
+          .pdf-export-root p { margin: 0 0 10pt; }
+          .pdf-export-root ul, .pdf-export-root ol { margin: 0 0 10pt; padding-left: 20pt; }
+          .pdf-export-root li { margin-bottom: 4pt; }
+          .pdf-export-root blockquote { border-left: 3pt solid #4f46e5; padding-left: 12pt; margin: 10pt 0; color: #475569; font-style: italic; }
+          .pdf-export-root pre { background: #f1f5f9; border: 1pt solid #cbd5e1; border-radius: 6pt; padding: 10pt; font-family: 'JetBrains Mono', monospace; font-size: 9.5pt; white-space: pre-wrap; margin: 10pt 0; }
+          .pdf-export-root code { font-family: 'JetBrains Mono', monospace; font-size: 10pt; background: #f1f5f9; padding: 1pt 4pt; border-radius: 3pt; }
+          .pdf-export-root table { width: 100%; border-collapse: collapse; margin: 12pt 0; font-size: 10pt; }
+          .pdf-export-root th, .pdf-export-root td { border: 1pt solid #cbd5e1; padding: 6pt 8pt; text-align: left; }
+          .pdf-export-root th { background: #f8fafc; font-weight: 600; }
+        </style>
+        <div class="pdf-export-root">${innerMarkup}</div>
+      `;
+      document.body.appendChild(sandbox);
+      try {
+        const opt = {
+          margin: [12, 12, 12, 12],
+          filename: outputFileName,
+          image: { type: 'jpeg', quality: 0.96 },
+          html2canvas: { scale: 2, useCORS: true, logging: false },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+          pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+        };
+        const pdfArrayBuffer = await window.html2pdf()
+          .set(opt)
+          .from(sandbox)
+          .outputPdf('arraybuffer');
+        logEvent('PDF', `Generated PDF binary "${outputFileName}" (${formatBytes(pdfArrayBuffer.byteLength)})`);
+        return pdfArrayBuffer;
+      } finally {
+        sandbox.remove();
+      }
+    }
     // =========================================================================
     // 4. FORMAT MAPPING & METADATA HELPERS
     // =========================================================================
     const TARGET_FORMAT_META = {
+      pdf:      { ext: 'pdf',  mime: 'application/pdf', isBinary: true },
       html:     { ext: 'html', mime: 'text/html', isBinary: false },
       markdown: { ext: 'md',   mime: 'text/markdown', isBinary: false },
       gfm:      { ext: 'md',   mime: 'text/markdown', isBinary: false },
@@ -1410,8 +1470,8 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       man:      { ext: '1',    mime: 'text/troff', isBinary: false },
       typst:    { ext: 'typ',  mime: 'text/plain', isBinary: false }
     };
-
     const EXT_TO_SOURCE_FORMAT = {
+      pdf: 'pdf',
       md: 'markdown',
       markdown: 'markdown',
       html: 'html',
@@ -1435,17 +1495,14 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       textile: 'textile',
       typ: 'typst'
     };
-
     function getExtension(filename) {
       const parts = filename.split('.');
       return parts.length > 1 ? parts.pop().toLowerCase() : '';
     }
-
     function getBaseName(filename) {
       const idx = filename.lastIndexOf('.');
       return idx > 0 ? filename.slice(0, idx) : filename;
     }
-
     // =========================================================================
     // 5. UI STATE, NAVIGATION DRAWER, & THEME MANAGEMENT
     // =========================================================================
@@ -1454,233 +1511,109 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       folderFilter: 'all',
       selectedSourceFile: null, // { id, name, folder, mimeType, data }
       lastConversionResult: null, // { name, mimeType, data, isBinary, targetFormat }
+      activePreviewBlobUrl: null, // Object URL for inline PDF iframe preview
       previewMode: 'rendered',
       editingFileId: null
     };
-
-    // Theme Toggle (Light / Dark Mode)
-    document.getElementById('theme-toggle-btn').addEventListener('click', () => {
-      const html = document.documentElement;
-      const isDark = html.classList.toggle('dark');
-      localStorage.setItem('pandoc_studio_theme', isDark ? 'dark' : 'light');
-      logEvent('INFO', `Theme switched to ${isDark ? 'Night Mode' : 'Light Mode'}`);
-    });
-
-    // Slide-Out Mobile Drawer Controls
-    const navDrawer = document.getElementById('nav-drawer');
-    const drawerBackdrop = document.getElementById('drawer-backdrop');
-
-    function openDrawer() {
-      navDrawer.classList.remove('-translate-x-full');
-      drawerBackdrop.classList.remove('hidden');
-      requestAnimationFrame(() => drawerBackdrop.classList.remove('opacity-0'));
+    function revokeActivePreviewBlobUrl() {
+      if (appState.activePreviewBlobUrl) {
+        URL.revokeObjectURL(appState.activePreviewBlobUrl);
+        appState.activePreviewBlobUrl = null;
+      }
     }
-
-    function closeDrawer() {
-      navDrawer.classList.add('-translate-x-full');
-      drawerBackdrop.classList.add('opacity-0');
-      setTimeout(() => drawerBackdrop.classList.add('hidden'), 250);
-    }
-
-    document.getElementById('drawer-open-btn').addEventListener('click', openDrawer);
-    document.getElementById('drawer-close-btn').addEventListener('click', closeDrawer);
-    drawerBackdrop.addEventListener('click', closeDrawer);
-
-    // View Routing
-    const VIEW_TITLES = {
-      converter: ['Document Converter', 'Convert files offline in WebAssembly via browser_wasi_shim'],
-      files: ['File Manager (IndexedDB VFS)', 'Manage persistent files, folders & File System Access API exports'],
-      engine: ['WASM Engine & Live Logger', 'Inspect pandoc.wasm cache, WASI runtime & real-time telemetry']
-    };
-
-    function switchView(viewName) {
-      appState.activeView = viewName;
-
-      ['converter', 'files', 'engine'].forEach((v) => {
-        const section = document.getElementById(`view-${v}`);
-        if (section) section.classList.toggle('hidden', v !== viewName);
-      });
-
-      document.querySelectorAll('.nav-item').forEach((btn) => {
-        const isActive = btn.dataset.nav === viewName;
-        if (isActive) {
-          btn.className = 'nav-item w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-medium transition-all min-h-[46px] bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300';
-        } else {
-          btn.className = 'nav-item w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-all min-h-[46px]';
-        }
-      });
-
-      const [title, subtitle] = VIEW_TITLES[viewName] || VIEW_TITLES.converter;
-      document.getElementById('header-view-title').textContent = title;
-      document.getElementById('header-view-subtitle').textContent = subtitle;
-
-      closeDrawer();
-      if (viewName === 'files') renderVfsFileList();
-    }
-
-    document.querySelectorAll('.nav-item').forEach((btn) => {
-      btn.addEventListener('click', () => switchView(btn.dataset.nav));
-    });
-
-    document.getElementById('header-wasm-badge').addEventListener('click', () => switchView('engine'));
-    document.getElementById('mini-log-toggle').addEventListener('click', () => switchView('engine'));
-    document.getElementById('mini-log-open-engine').addEventListener('click', () => switchView('engine'));
-    document.getElementById('conv-pick-vfs-btn').addEventListener('click', () => switchView('files'));
-
-    // =========================================================================
-    // 6. FILE UPLOAD, FILES API, & CONVERTER INTERACTIONS
-    // =========================================================================
-    function setSelectedSourceFile(fileRecord) {
-      appState.selectedSourceFile = fileRecord;
-      const ext = getExtension(fileRecord.name);
-      document.getElementById('conv-file-name').textContent = fileRecord.name;
-      document.getElementById('conv-file-meta').textContent = `${fileRecord.folder || '/uploads'} • ${formatBytes(fileRecord.data.byteLength)}`;
-      document.getElementById('conv-file-ext-badge').textContent = ext || 'BIN';
-
-      // Suggest a sensible target format if source is already HTML
+    document.getElementById('conv-fs-open-btn').addEventListener('click', () => openWithFilesAPI(true));
+    document.getElementById('vfs-fs-import-btn').addEventListener('click', () => openWithFilesAPI(false));
+      // Suggest a sensible target format based on source extension
       const toSelect = document.getElementById('conv-to-format');
-      if (ext === 'html' || ext === 'htm') {
+      const fromSelect = document.getElementById('conv-from-format');
+      if (ext === 'pdf') {
+        fromSelect.value = 'pdf';
         toSelect.value = 'markdown';
-      } else if (ext === 'md' || ext === 'markdown') {
-        toSelect.value = 'html';
+      } else {
+        if (fromSelect.value === 'pdf') fromSelect.value = 'auto';
+        if (ext === 'html' || ext === 'htm') {
+          toSelect.value = 'pdf';
+        } else if (ext === 'md' || ext === 'markdown') {
+          toSelect.value = 'html';
+        }
       }
       logEvent('INFO', `Selected source document: "${fileRecord.name}" (${formatBytes(fileRecord.data.byteLength)})`);
     }
-
-    async function ingestBrowserFile(file, folder = '/uploads') {
-      const arrayBuffer = await file.arrayBuffer();
-      const record = await vfs.putFile({
-        name: file.name,
-        folder,
-        mimeType: file.type || 'application/octet-stream',
-        data: arrayBuffer
-      });
-      await refreshVfsUI();
-      return record;
-    }
-
-    // Converter Dropzone & File Input
-    const convDropzone = document.getElementById('conv-dropzone');
-    const convFileInput = document.getElementById('conv-file-input');
-
-    convDropzone.addEventListener('click', () => convFileInput.click());
-    convDropzone.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      convDropzone.classList.add('border-brand-500', 'bg-brand-50/40', 'dark:bg-brand-500/10');
-    });
-    convDropzone.addEventListener('dragleave', () => {
-      convDropzone.classList.remove('border-brand-500', 'bg-brand-50/40', 'dark:bg-brand-500/10');
-    });
-    convDropzone.addEventListener('drop', async (e) => {
-      e.preventDefault();
-      convDropzone.classList.remove('border-brand-500', 'bg-brand-50/40', 'dark:bg-brand-500/10');
-      if (e.dataTransfer?.files?.length) {
-        const record = await ingestBrowserFile(e.dataTransfer.files[0], '/uploads');
-        setSelectedSourceFile(record);
-        showToast('File Uploaded', `Saved "${record.name}" to IndexedDB VFS.`, 'success');
-      }
-    });
-
-    convFileInput.addEventListener('change', async (e) => {
-      if (e.target.files?.length) {
-        const record = await ingestBrowserFile(e.target.files[0], '/uploads');
-        setSelectedSourceFile(record);
-        showToast('File Loaded', `Loaded "${record.name}" into converter & VFS.`, 'success');
-        convFileInput.value = '';
-      }
-    });
-
-    // File System Access API (`window.showOpenFilePicker`)
-    async function openWithFilesAPI(selectForConversion = true) {
-      if (!('showOpenFilePicker' in window)) {
-        logEvent('INFO', 'File System Access API (showOpenFilePicker) unavailable in this browser; falling back to standard file picker.');
-        convFileInput.click();
-        return;
-      }
-      try {
-        const handles = await window.showOpenFilePicker({ multiple: !selectForConversion });
-        for (const handle of handles) {
-          const file = await handle.getFile();
-          const record = await ingestBrowserFile(file, '/uploads');
-          if (selectForConversion) {
-            setSelectedSourceFile(record);
-          }
-          logEvent('INFO', `Imported "${file.name}" via File System Access API`);
-        }
-        showToast('Files API Import', `Imported ${handles.length} file(s) into IndexedDB VFS.`, 'success');
-      } catch (err) {
-        if (err.name !== 'AbortError') {
-          logEvent('ERROR', `Files API Open error: ${err.message}`);
-          showToast('Files API Error', err.message, 'error');
-        }
-      }
-    }
-
-    document.getElementById('conv-fs-open-btn').addEventListener('click', () => openWithFilesAPI(true));
-    document.getElementById('vfs-fs-import-btn').addEventListener('click', () => openWithFilesAPI(false));
-
-    // VFS Quick Select Dropdown inside Converter
-    document.getElementById('conv-vfs-select').addEventListener('change', async (e) => {
-      const id = e.target.value;
-      if (!id) return;
-      const record = await vfs.getFile(id);
-      if (record) setSelectedSourceFile(record);
-    });
-
-    // Execute Conversion Button
-    document.getElementById('convert-now-btn').addEventListener('click', async () => {
-      if (!appState.selectedSourceFile) {
-        showToast('No Source File', 'Please upload a document or choose one from the VFS first.', 'warning');
-        return;
-      }
-
       if (!wasmState.wasmModule) {
         showToast('WASM Not Downloaded', 'Click "Download pandoc.wasm" in the top banner first.', 'warning');
         return;
       }
-
       if (wasmState.isConverting) return;
       wasmState.isConverting = true;
-
       const btn = document.getElementById('convert-now-btn');
       const btnLabel = document.getElementById('convert-btn-label');
       btn.disabled = true;
       btn.classList.add('opacity-75');
       btnLabel.textContent = 'Converting via WASI...';
-
       try {
         const src = appState.selectedSourceFile;
-        const fromFmt = document.getElementById('conv-from-format').value;
+        const srcExt = getExtension(src.name);
+        let fromFmt = document.getElementById('conv-from-format').value;
         const toFmt = document.getElementById('conv-to-format').value;
         const targetMeta = TARGET_FORMAT_META[toFmt] || { ext: 'txt', mime: 'text/plain', isBinary: false };
-
         const flags = [];
         if (document.getElementById('opt-standalone').checked) flags.push('-s');
         if (document.getElementById('opt-toc').checked) flags.push('--toc');
         if (document.getElementById('opt-number-sections').checked) flags.push('--number-sections');
         if (document.getElementById('opt-katex').checked) flags.push('--katex');
-
+        const isPdfInput = fromFmt === 'pdf' || (fromFmt === 'auto' && srcExt === 'pdf');
+        const isPdfOutput = toFmt === 'pdf';
         const outputFileName = `${getBaseName(src.name)}.${targetMeta.ext}`;
-
+        const tTotalStart = performance.now();
+        // Step A: If input is PDF, extract structured Markdown via pdf.js first
+        let effectiveInputBytes = src.data;
+        let effectiveInputName = src.name;
+        let effectiveFromFmt = fromFmt;
+        if (isPdfInput) {
+          if (isPdfOutput) {
+            // Direct pass-through if user converts PDF -> PDF
+            appState.lastConversionResult = {
+              name: outputFileName,
+              mimeType: 'application/pdf',
+              data: src.data,
+              isBinary: true,
+              targetFormat: 'pdf'
+            };
+            renderConversionOutput();
+            showToast('PDF Ready', `Loaded "${outputFileName}" into PDF previewer.`, 'success');
+            return;
+          }
+          effectiveInputBytes = await extractPdfToMarkdown(src.data, src.name);
+          effectiveInputName = `${getBaseName(src.name)}_extracted.md`;
+          effectiveFromFmt = 'markdown';
+        }
+        // Step B: If target is PDF, run Pandoc to generate HTML5 first, then rasterize/paginate with html2pdf.js
+        const pandocTargetFmt = isPdfOutput ? 'html' : toFmt;
+        const pandocOutName = isPdfOutput ? `${getBaseName(src.name)}_intermediate.html` : outputFileName;
+        const pandocFlags = isPdfOutput && !flags.includes('-s') ? ['-s', ...flags] : flags;
         const result = await runPandocConversion({
-          inputBytes: src.data,
-          inputFileName: src.name,
-          fromFormat: fromFmt,
-          toFormat: toFmt,
-          outputFileName,
-          flags
+          inputBytes: effectiveInputBytes,
+          inputFileName: effectiveInputName,
+          fromFormat: effectiveFromFmt,
+          toFormat: pandocTargetFmt,
+          outputFileName: pandocOutName,
+          flags: pandocFlags
         });
-
+        let finalOutputBytes = result.outputBytes;
+        if (isPdfOutput) {
+          const intermediateHtml = new TextDecoder().decode(result.outputBytes);
+          finalOutputBytes = await renderHtmlToPdfBytes(intermediateHtml, outputFileName);
+        }
+        const totalElapsedMs = Math.round(performance.now() - tTotalStart);
         appState.lastConversionResult = {
           name: outputFileName,
           mimeType: targetMeta.mime,
-          data: result.outputBytes,
+          data: finalOutputBytes,
           isBinary: targetMeta.isBinary,
           targetFormat: toFmt
         };
-
         renderConversionOutput();
-        showToast('Conversion Complete', `Generated ${outputFileName} in ${result.elapsedMs} ms.`, 'success');
+        showToast('Conversion Complete', `Generated ${outputFileName} in ${totalElapsedMs} ms.`, 'success');
       } catch (err) {
         logEvent('ERROR', `Conversion error: ${err.message}`);
         showToast('Conversion Failed', err.message, 'error');
@@ -1691,25 +1624,35 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         btnLabel.textContent = 'Convert Document';
       }
     });
-
-    // Render Conversion Result in Right Pane
+    // Render Conversion Result in Right Pane (supports inline PDF iframe viewer)
     function renderConversionOutput() {
       const res = appState.lastConversionResult;
       if (!res) return;
-
+      revokeActivePreviewBlobUrl();
       document.getElementById('output-empty-state').classList.add('hidden');
       document.getElementById('output-actions-bar').classList.remove('hidden');
-
       const nameEl = document.getElementById('output-filename-label');
       const sizeEl = document.getElementById('output-size-badge');
       nameEl.textContent = res.name;
       sizeEl.textContent = formatBytes(res.data.byteLength);
       sizeEl.classList.remove('hidden');
-
       const renderedView = document.getElementById('output-rendered-view');
       const rawView = document.getElementById('output-raw-view');
-
-      if (res.isBinary) {
+      if (res.targetFormat === 'pdf' || res.mimeType === 'application/pdf') {
+        const pdfBlob = new Blob([res.data], { type: 'application/pdf' });
+        const blobUrl = URL.createObjectURL(pdfBlob);
+        appState.activePreviewBlobUrl = blobUrl;
+        rawView.textContent = `[PDF Document Ready]\n\nFile Name : ${res.name}\nFormat    : PDF 1.4 (application/pdf)\nByte Size : ${res.data.byteLength.toLocaleString()} bytes (${formatBytes(res.data.byteLength)})\nBlob URL  : ${blobUrl}\n\nUse "Download File", "Save As (Files API)", or "Save to VFS" below to save this PDF.`;
+        renderedView.innerHTML = `
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-xs">
+              <span class="font-semibold text-rose-800 dark:text-rose-200">PDF Preview (${formatBytes(res.data.byteLength)})</span>
+              <a href="${blobUrl}" target="_blank" rel="noopener" class="font-semibold text-brand-600 dark:text-brand-400 hover:underline">Open Full Tab &nearr;</a>
+            </div>
+            <iframe src="${blobUrl}" title="${escapeHtml(res.name)}" class="w-full h-[460px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white"></iframe>
+          </div>
+        `;
+      } else if (res.isBinary) {
         const summary = `[Binary Document Ready]\n\nFile Name : ${res.name}\nFormat    : ${res.targetFormat.toUpperCase()}\nMIME Type : ${res.mimeType}\nByte Size : ${res.data.byteLength.toLocaleString()} bytes (${formatBytes(res.data.byteLength)})\n\nClick "Download File", "Save As (Files API)", or "Save to VFS" below to export this binary file.`;
         rawView.textContent = summary;
         renderedView.innerHTML = `<div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-200 space-y-2">
@@ -1727,18 +1670,14 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
           renderedView.innerHTML = `<pre class="whitespace-pre-wrap font-mono text-xs">${escapeHtml(text)}</pre>`;
         }
       }
-
       updatePreviewTabVisibility();
     }
-
     function updatePreviewTabVisibility() {
       const renderedBtn = document.getElementById('tab-preview-rendered');
       const rawBtn = document.getElementById('tab-preview-raw');
       const renderedView = document.getElementById('output-rendered-view');
       const rawView = document.getElementById('output-raw-view');
-
       if (!appState.lastConversionResult) return;
-
       if (appState.previewMode === 'rendered') {
         renderedBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs transition';
         rawBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
@@ -1751,7 +1690,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         renderedView.classList.add('hidden');
       }
     }
-
     document.getElementById('tab-preview-rendered').addEventListener('click', () => {
       appState.previewMode = 'rendered';
       updatePreviewTabVisibility();
@@ -1760,7 +1698,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       appState.previewMode = 'raw';
       updatePreviewTabVisibility();
     });
-
     // Output Export Actions
     function triggerBlobDownload(name, mimeType, arrayBuffer) {
       const blob = new Blob([arrayBuffer], { type: mimeType });
@@ -1774,7 +1711,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       setTimeout(() => URL.revokeObjectURL(url), 2000);
       logEvent('INFO', `Downloaded "${name}" (${formatBytes(arrayBuffer.byteLength)})`);
     }
-
     async function saveWithFilesAPI(name, mimeType, arrayBuffer) {
       if (!('showSaveFilePicker' in window)) {
         logEvent('INFO', 'showSaveFilePicker unsupported; falling back to standard blob download.');
@@ -1795,7 +1731,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         }
       }
     }
-
     document.getElementById('out-save-vfs-btn').addEventListener('click', async () => {
       const res = appState.lastConversionResult;
       if (!res) return;
@@ -1808,17 +1743,14 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       await refreshVfsUI();
       showToast('Saved to VFS', `Stored in /converted/${res.name}`, 'success');
     });
-
     document.getElementById('out-download-btn').addEventListener('click', () => {
       const res = appState.lastConversionResult;
       if (res) triggerBlobDownload(res.name, res.mimeType, res.data);
     });
-
     document.getElementById('out-fs-save-btn').addEventListener('click', () => {
       const res = appState.lastConversionResult;
       if (res) saveWithFilesAPI(res.name, res.mimeType, res.data);
     });
-
     document.getElementById('out-copy-btn').addEventListener('click', () => {
       const res = appState.lastConversionResult;
       if (!res) return;
@@ -1831,14 +1763,12 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       ta.remove();
       showToast('Copied', 'Output text copied to clipboard.', 'success');
     });
-
     // =========================================================================
     // 7. FILE MANAGER (INDEXEDDB VFS) RENDERING & CRUD
     // =========================================================================
     async function refreshVfsUI() {
       const files = await vfs.getAllFiles();
       document.getElementById('nav-file-count').textContent = String(files.length);
-
       // Update converter VFS dropdown
       const select = document.getElementById('conv-vfs-select');
       const currentVal = select.value;
@@ -1850,20 +1780,17 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         select.appendChild(opt);
       }
       if (currentVal) select.value = currentVal;
-
       if (appState.activeView === 'files') {
         renderVfsFileList(files);
       }
       await updateStorageQuotaUI();
     }
-
     async function renderVfsFileList(preloadedFiles = null) {
       const files = preloadedFiles || await vfs.getAllFiles();
       const container = document.getElementById('vfs-file-list');
       const filtered = appState.folderFilter === 'all'
         ? files
         : files.filter(f => f.folder === appState.folderFilter);
-
       if (filtered.length === 0) {
         container.innerHTML = `
           <div class="col-span-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center">
@@ -1873,19 +1800,18 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         `;
         return;
       }
-
       container.innerHTML = '';
       for (const file of filtered) {
         const ext = getExtension(file.name) || 'file';
         const dateStr = new Date(file.updatedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
         const isTextEditable = ['md', 'markdown', 'html', 'htm', 'txt', 'tex', 'rst', 'org', 'json', 'csv', 'xml', 'adoc'].includes(ext);
-
+        const isPdfFile = ext === 'pdf' || file.mimeType === 'application/pdf';
         const card = document.createElement('div');
         card.className = 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3 shadow-2xs hover:border-brand-400 dark:hover:border-brand-600 transition';
         card.innerHTML = `
           <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
-              <div class="w-10 h-10 rounded-xl bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-300 font-mono text-xs font-bold uppercase flex items-center justify-center shrink-0">
+              <div class="w-10 h-10 rounded-xl ${isPdfFile ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300' : 'bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-300'} font-mono text-xs font-bold uppercase flex items-center justify-center shrink-0">
                 ${escapeHtml(ext.slice(0, 4))}
               </div>
               <div class="min-w-0">
@@ -1894,39 +1820,48 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
               </div>
             </div>
           </div>
-
           <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button type="button" data-action="convert" class="px-3 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold min-h-[38px]">Convert</button>
+            ${isPdfFile ? `<button type="button" data-action="preview-pdf" class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-xs font-semibold min-h-[38px]">View PDF</button>` : ''}
             ${isTextEditable ? `<button type="button" data-action="edit" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold min-h-[38px]">Edit</button>` : ''}
             <button type="button" data-action="download" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold min-h-[38px]">Export</button>
             <button type="button" data-action="delete" class="ml-auto px-2.5 py-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-xs font-semibold min-h-[38px]">Delete</button>
           </div>
         `;
-
         card.querySelector('[data-action="convert"]').addEventListener('click', () => {
           setSelectedSourceFile(file);
           switchView('converter');
         });
-
+        const previewPdfBtn = card.querySelector('[data-action="preview-pdf"]');
+        if (previewPdfBtn) {
+          previewPdfBtn.addEventListener('click', () => {
+            setSelectedSourceFile(file);
+            appState.lastConversionResult = {
+              name: file.name,
+              mimeType: 'application/pdf',
+              data: file.data,
+              isBinary: true,
+              targetFormat: 'pdf'
+            };
+            switchView('converter');
+            renderConversionOutput();
+          });
+        }
         const editBtn = card.querySelector('[data-action="edit"]');
         if (editBtn) {
           editBtn.addEventListener('click', () => openFileEditorModal(file));
         }
-
         card.querySelector('[data-action="download"]').addEventListener('click', () => {
           saveWithFilesAPI(file.name, file.mimeType, file.data);
         });
-
         card.querySelector('[data-action="delete"]').addEventListener('click', async () => {
           await vfs.deleteFile(file.id);
           await refreshVfsUI();
           showToast('File Deleted', `Removed "${file.name}" from IndexedDB.`, 'info');
         });
-
         container.appendChild(card);
       }
     }
-
     // Folder Filter Buttons
     document.querySelectorAll('.folder-filter-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1941,7 +1876,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         renderVfsFileList();
       });
     });
-
     // VFS Multi-File Upload
     const vfsUploadInput = document.getElementById('vfs-upload-input');
     document.getElementById('vfs-upload-btn').addEventListener('click', () => vfsUploadInput.click());
@@ -1954,10 +1888,8 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       vfsUploadInput.value = '';
       showToast('Uploaded to VFS', `Added ${files.length} file(s) to IndexedDB.`, 'success');
     });
-
     // Modal Editor for Creating / Editing Text Files
     const editorModal = document.getElementById('editor-modal');
-
     function openFileEditorModal(existingFile = null) {
       appState.editingFileId = existingFile ? existingFile.id : null;
       document.getElementById('editor-modal-title').textContent = existingFile
@@ -1968,29 +1900,23 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       document.getElementById('editor-content').value = existingFile
         ? new TextDecoder().decode(existingFile.data)
         : '# New Document\n\nStart writing here...\n';
-
       editorModal.classList.remove('hidden');
       editorModal.classList.add('flex');
     }
-
     function closeFileEditorModal() {
       editorModal.classList.add('hidden');
       editorModal.classList.remove('flex');
     }
-
     document.getElementById('vfs-new-file-btn').addEventListener('click', () => openFileEditorModal(null));
     document.getElementById('editor-close-btn').addEventListener('click', closeFileEditorModal);
     document.getElementById('editor-cancel-btn').addEventListener('click', closeFileEditorModal);
-
     document.getElementById('editor-save-btn').addEventListener('click', async () => {
       const name = document.getElementById('editor-filename').value.trim() || 'untitled.md';
       const folder = document.getElementById('editor-folder').value;
       const content = document.getElementById('editor-content').value;
-
       if (appState.editingFileId && appState.editingFileId !== `${folder}/${name}`) {
         await vfs.deleteFile(appState.editingFileId);
       }
-
       const encoded = new TextEncoder().encode(content).buffer;
       const saved = await vfs.putFile({
         name,
@@ -1998,12 +1924,10 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         mimeType: 'text/plain',
         data: encoded
       });
-
       closeFileEditorModal();
       await refreshVfsUI();
       showToast('File Saved', `Saved "${saved.id}" to IndexedDB.`, 'success');
     });
-
     // =========================================================================
     // 8. WASM ENGINE BUTTONS, LOG CONTROLS & STORAGE QUOTA
     // =========================================================================
@@ -2013,7 +1937,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       downloadPandocWasm();
     });
     document.getElementById('engine-download-btn').addEventListener('click', downloadPandocWasm);
-
     document.getElementById('engine-clear-cache-btn').addEventListener('click', async () => {
       await vfs.deleteSystemBlob(WASM_CACHE_KEY);
       wasmState.wasmBytes = null;
@@ -2026,14 +1949,12 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       logEvent('IDB', 'Cleared cached pandoc.wasm binary from IndexedDB.');
       showToast('WASM Cache Cleared', 'pandoc.wasm removed from IndexedDB.', 'info');
     });
-
     document.getElementById('log-clear-btn').addEventListener('click', () => {
       logs.length = 0;
       fullLogOutput.innerHTML = '';
       navLogCount.textContent = '0';
       logEvent('INFO', 'Console log buffer cleared.');
     });
-
     document.getElementById('log-copy-btn').addEventListener('click', () => {
       const text = logs.map(l => `${l.ts} [${l.category}] ${l.message}`).join('\n');
       const ta = document.createElement('textarea');
@@ -2044,7 +1965,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       ta.remove();
       showToast('Logs Copied', `Copied ${logs.length} log entries to clipboard.`, 'success');
     });
-
     async function updateStorageQuotaUI() {
       const label = document.getElementById('storage-usage-label');
       const bar = document.getElementById('storage-usage-bar');
@@ -2063,7 +1983,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         label.textContent = 'IndexedDB Active';
       }
     }
-
     // =========================================================================
     // 9. BOOTSTRAP INITIALIZATION
     // =========================================================================
@@ -2071,11 +1990,9 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       const hasFilesApi = 'showOpenFilePicker' in window && 'showSaveFilePicker' in window;
       document.getElementById('files-api-support').textContent = hasFilesApi ? 'Supported' : 'Fallback';
       logEvent('INFO', `Pandoc WASI Studio booted. File System Access API: ${hasFilesApi ? 'Native' : 'Polyfill Fallback'}`);
-
       await vfs.open();
       await seedInitialSampleFiles();
       await refreshVfsUI();
-
       // Preselect welcome.md in converter for zero-friction first run
       const files = await vfs.getAllFiles();
       if (files.length > 0) {
@@ -2083,7 +2000,6 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         setSelectedSourceFile(welcome);
         document.getElementById('conv-vfs-select').value = welcome.id;
       }
-
       // Restore cached pandoc.wasm if user previously downloaded it (no auto-network download)
       await restoreCachedWasmIfPresent();
     });
