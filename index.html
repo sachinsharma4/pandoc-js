@@ -11,6 +11,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS with Class-Based Dark Mode -->
+  <!-- Official pandoc-wasm package (loaded from unpkg) imports its WASI shim by bare name -->
+  <script type="importmap">
+    { "imports": { "@bjorn3/browser_wasi_shim": "https://esm.sh/@bjorn3/browser_wasi_shim@0.4.2" } }
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -680,7 +684,7 @@
                   <span id="engine-status-pill" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">Not Downloaded</span>
                 </h2>
                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono break-all">
-                  Source: https://unpkg.com/pandoc-wasm@1.1.0/src/pandoc.wasm
+                  Sources: unpkg pandoc-wasm@1.1.0, pandoc.org/app (auto-fallback) · API: official pandoc-wasm package
                 </p>
               </div>
 
@@ -714,7 +718,7 @@
               </div>
               <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
                 <span class="text-[11px] text-slate-500 dark:text-slate-400 block">Shim Version</span>
-                <span class="text-sm font-bold font-mono mt-0.5 block">wasi_shim 0.4.2</span>
+                <span class="text-sm font-bold font-mono mt-0.5 block">pandoc-wasm 1.1.0</span>
               </div>
             </div>
           </div>
@@ -760,7 +764,7 @@
               </div>
               <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
                 <span class="text-[11px] text-slate-500 dark:text-slate-400 block">Binding</span>
-                <span class="text-sm font-bold font-mono mt-0.5 block">typst.ts 0.6.0</span>
+                <span class="text-sm font-bold font-mono mt-0.5 block">typst.ts (auto)</span>
               </div>
               <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
                 <span class="text-[11px] text-slate-500 dark:text-slate-400 block">Fonts</span>
@@ -1156,7 +1160,77 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
     // =========================================================================
     // 3. PANDOC.WASM DOWNLOADER, CACHE & WASI EXECUTION ENGINE
     // =========================================================================
-    const PANDOC_WASM_URL = 'https://unpkg.com/pandoc-wasm@1.1.0/src/pandoc.wasm';
+    // Mirrors are tried in order; the pandoc.org entry is the official in-browser app build.
+    const PANDOC_WASM_URLS = [
+      'https://unpkg.com/pandoc-wasm@1.1.0/src/pandoc.wasm',
+      'https://pandoc.org/app/pandoc.wasm'
+    ];
+    let PANDOC_WASM_URL = PANDOC_WASM_URLS[0];
+
+    // ---- Official pandoc-wasm package (same strategy as pandoc.org/app) ----------------
+    // The package fetches pandoc.wasm itself. We keep the IndexedDB cache by answering that
+    // fetch from memory once the binary has been downloaded.
+    let pandocWasmCacheBytes = null;
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      try {
+        const url = typeof input === 'string' ? input : (input instanceof URL ? input.href : (input && input.url) || '');
+        if (pandocWasmCacheBytes && /pandoc\.wasm(\?|#|$)/.test(url)) {
+          return Promise.resolve(new Response(pandocWasmCacheBytes.slice(0), {
+            status: 200,
+            headers: { 'Content-Type': 'application/wasm' }
+          }));
+        }
+      } catch (e) { /* fall through to the real fetch */ }
+      return originalFetch(input, init);
+    };
+
+    let pandocApi = null;
+    async function loadPandocApi() {
+      if (pandocApi) return pandocApi;
+      const candidates = [
+        'https://unpkg.com/pandoc-wasm@1.1.0/src/index.browser.js',
+        'https://esm.sh/pandoc-wasm@1.1.0',
+        'https://esm.sh/pandoc-wasm@1.1.0/src/index.browser.js'
+      ];
+      const errors = [];
+      for (const url of candidates) {
+        try {
+          logEvent('WASI', `Loading official pandoc-wasm API from ${url}`);
+          const mod = await import(url);
+          const api = typeof mod.convert === 'function' ? mod : mod.default;
+          if (api && typeof api.convert === 'function') {
+            pandocApi = api;
+            logEvent('WASI', 'pandoc-wasm API loaded (convert/query).');
+            return api;
+          }
+          errors.push(`${url}: module has no convert() export`);
+        } catch (e) {
+          errors.push(`${url}: ${e.message}`);
+          logEvent('ERROR', `pandoc-wasm package load failed: ${url} (${e.message})`);
+        }
+      }
+      throw new Error(`Could not load the pandoc-wasm JavaScript API.\n${errors.join('\n')}`);
+    }
+
+    /** Fetches the first mirror that answers with HTTP 200 and a wasm payload. */
+    async function fetchPandocFromMirrors() {
+      pandocWasmCacheBytes = null; // make sure the shim does not answer our own download
+      const errors = [];
+      for (const url of PANDOC_WASM_URLS) {
+        try {
+          logEvent('DOWNLOAD', `Trying ${url}`);
+          const res = await fetch(url, { mode: 'cors', cache: 'no-cache' });
+          if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+          PANDOC_WASM_URL = url;
+          return res;
+        } catch (e) {
+          errors.push(`${url} -> ${e.message}`);
+          logEvent('ERROR', `Mirror failed: ${url} (${e.message})`);
+        }
+      }
+      throw new Error(`All pandoc.wasm mirrors failed. Check your connection or content blockers.\n${errors.join('\n')}`);
+    }
     const WASM_CACHE_KEY = 'pandoc_wasm_1_1_0';
 
     const wasmState = {
@@ -1227,36 +1301,37 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
     }
 
     /**
-     * Compiles the ArrayBuffer into a WebAssembly.Module and inspects exports
-     * to determine whether pandoc.wasm uses GHC Reactor exports (wasm_main) or WASI _start.
+     * Starts the official pandoc-wasm API with the downloaded/cached binary.
+     * (Name kept for the existing download/restore flow.)
      */
     async function compilePandocModule(arrayBuffer) {
       wasmState.status = 'compiling';
       updateWasmUI();
-      logEvent('PANDOC', `Compiling WebAssembly module (${formatBytes(arrayBuffer.byteLength)})...`);
+      logEvent('PANDOC', `Starting pandoc.wasm (${formatBytes(arrayBuffer.byteLength)}) via the official pandoc-wasm API...`);
 
+      pandocWasmCacheBytes = new Uint8Array(arrayBuffer);
       const t0 = performance.now();
-      const module = await WebAssembly.compile(arrayBuffer);
-      const elapsed = Math.round(performance.now() - t0);
-
-      wasmState.wasmBytes = arrayBuffer;
-      wasmState.wasmModule = module;
-      wasmState.compileMs = elapsed;
-
-      const exportNames = WebAssembly.Module.exports(module).map(e => e.name);
-      logEvent('PANDOC', `WebAssembly.compile succeeded in ${elapsed} ms. Exports: [${exportNames.slice(0, 8).join(', ')}${exportNames.length > 8 ? '...' : ''}]`);
-
-      if (exportNames.includes('wasm_main') && exportNames.includes('hs_init_with_rtsopts')) {
-        wasmState.abiMode = 'GHC Reactor (wasm_main)';
-      } else if (exportNames.includes('_start')) {
-        wasmState.abiMode = 'WASI Command (_start)';
-      } else {
-        wasmState.abiMode = 'Custom WASI Reactor';
+      try {
+        const api = await loadPandocApi();
+        let version = 'unknown';
+        try {
+          version = await api.query({ query: 'version' });
+        } catch (e) {
+          throw new Error(`pandoc.wasm failed to start: ${e.message}`);
+        }
+        wasmState.wasmBytes = arrayBuffer;
+        wasmState.wasmModule = api;
+        wasmState.compileMs = Math.round(performance.now() - t0);
+        wasmState.abiMode = `pandoc-wasm API (pandoc ${version})`;
+        wasmState.status = 'ready';
+        updateWasmUI();
+        logEvent('PANDOC', `Pandoc ${version} ready in ${wasmState.compileMs} ms`);
+      } catch (err) {
+        pandocWasmCacheBytes = null;
+        wasmState.status = 'error';
+        updateWasmUI();
+        throw err;
       }
-
-      wasmState.status = 'ready';
-      updateWasmUI();
-      logEvent('PANDOC', `Pandoc WASI engine ready (ABI: ${wasmState.abiMode})`);
     }
 
     /**
@@ -1301,13 +1376,13 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       const bannerText = document.getElementById('banner-status-text');
 
       progressWrapper.classList.remove('hidden');
-      bannerText.textContent = 'Streaming pandoc.wasm from unpkg.com...';
-      logEvent('DOWNLOAD', `Initiating GET request to ${PANDOC_WASM_URL}`);
+      bannerText.textContent = 'Streaming pandoc.wasm (trying mirrors if needed)...';
+      logEvent('DOWNLOAD', 'Starting pandoc.wasm download...');
 
       const startTime = performance.now();
 
       try {
-        const response = await fetch(PANDOC_WASM_URL, { mode: 'cors' });
+        const response = await fetchPandocFromMirrors();
         logEvent('DOWNLOAD', `HTTP ${response.status} ${response.statusText} | Content-Type: ${response.headers.get('content-type') || 'application/wasm'}`);
 
         if (!response.ok) {
@@ -1339,10 +1414,10 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
           const speedMBs = (receivedBytes / (1024 * 1024)) / elapsedSec;
 
           if (totalBytes > 0) {
-            const pct = Math.min(100, Math.round((receivedBytes / totalBytes) * 100));
+            const pct = Math.min(99, Math.round((receivedBytes / totalBytes) * 100));
             progressBar.style.width = `${pct}%`;
             progressPct.textContent = `${pct}%`;
-            progressLabel.textContent = `${formatBytes(receivedBytes)} / ${formatBytes(totalBytes)} (${speedMBs.toFixed(2)} MB/s)`;
+            progressLabel.textContent = `${formatBytes(receivedBytes)} downloaded (${speedMBs.toFixed(2)} MB/s)`;
 
             if (pct >= lastLoggedPct + 10) {
               lastLoggedPct = pct;
@@ -1407,164 +1482,82 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
     }
 
     /**
-     * Runs Pandoc inside `@bjorn3/browser_wasi_shim` with virtual PreopenDirectory.
-     * Supports both GHC Wasm Reactor ABI (`hs_init_with_rtsopts` + `wasm_main`) and
-     * standard WASI Command ABI (`_start`).
+     * Runs a conversion through the official pandoc-wasm `convert(options, stdin, files)` API.
+     * CLI-style flags from the UI are translated into a pandoc defaults-style options object.
      */
     async function runPandocConversion({ inputBytes, inputFileName, fromFormat, toFormat, outputFileName, flags }) {
-      if (!wasmState.wasmModule) {
-        throw new Error('pandoc.wasm is not downloaded yet. Click "Download pandoc.wasm" first.');
+      const api = wasmState.wasmModule;
+      if (!api || typeof api.convert !== 'function') {
+        throw new Error('pandoc.wasm is not ready yet. Click "Download pandoc.wasm" first.');
       }
 
-      const shim = await loadWasiShim();
-      const { WASI, File, OpenFile, ConsoleStdout, PreopenDirectory } = shim;
+      const ext = getExtension(inputFileName);
+      const from = fromFormat && fromFormat !== 'auto' ? fromFormat : EXT_TO_SOURCE_FORMAT[ext];
 
-      // Build CLI arguments
-      const cliArgs = ['pandoc.wasm', `/work/${inputFileName}`];
-      if (fromFormat && fromFormat !== 'auto') {
-        cliArgs.push('-f', fromFormat);
+      const options = { to: toFormat, 'output-file': outputFileName, 'input-files': [inputFileName] };
+      if (from) options.from = from;
+
+      const variables = {};
+      for (let i = 0; i < flags.length; i++) {
+        const f = flags[i];
+        if (f === '-s') options.standalone = true;
+        else if (f === '--toc') options['table-of-contents'] = true;
+        else if (f === '--number-sections') options['number-sections'] = true;
+        else if (f === '--katex') options['html-math-method'] = 'katex';
+        else if (f === '-V' && flags[i + 1]) {
+          const [k, ...rest] = flags[++i].split('=');
+          variables[k] = rest.join('=');
+        }
       }
-      if (toFormat) {
-        cliArgs.push('-t', toFormat);
-      }
-      cliArgs.push('-o', `/work/${outputFileName}`);
-      for (const flag of flags) {
-        cliArgs.push(flag);
-      }
+      if (Object.keys(variables).length) options.variables = variables;
 
-      logEvent('PANDOC', `Executing: ${cliArgs.join(' ')}`);
+      const binaryInputs = ['docx', 'odt', 'epub', 'pptx', 'xlsx'];
+      const isBinaryInput = binaryInputs.includes(ext) || binaryInputs.includes(from);
+      const files = {
+        [inputFileName]: isBinaryInput ? new Blob([inputBytes]) : new TextDecoder().decode(inputBytes)
+      };
 
-      // Create virtual WASI filesystem entries inside `/work`
-      const inputFileObj = new File(new Uint8Array(inputBytes));
-      const outputFileObj = new File(new Uint8Array(0));
-      const workDirMap = new Map([
-        [inputFileName, inputFileObj],
-        [outputFileName, outputFileObj]
-      ]);
-
-      const workDir = new PreopenDirectory('/work', workDirMap);
-      const rootDir = new PreopenDirectory('/', new Map([
-        ['work', workDir.dir]
-      ]));
-
-      const stderrChunks = [];
-      const stdoutChunks = [];
-
-      const fds = [
-        new OpenFile(new File(new Uint8Array(0))), // fd 0: stdin
-        ConsoleStdout.lineBuffered((msg) => {
-          stdoutChunks.push(msg);
-          logEvent('PANDOC', `[stdout] ${msg}`);
-        }),
-        ConsoleStdout.lineBuffered((msg) => {
-          stderrChunks.push(msg);
-          logEvent('PANDOC', `[stderr] ${msg}`);
-        }),
-        rootDir,
-        workDir
-      ];
-
-      const exportNames = WebAssembly.Module.exports(wasmState.wasmModule).map(e => e.name);
-      const isGhcReactor = exportNames.includes('wasm_main') && exportNames.includes('hs_init_with_rtsopts');
-
+      logEvent('PANDOC', `convert(${JSON.stringify(options)})`);
       const tStart = performance.now();
-
-      if (isGhcReactor) {
-        // GHC Wasm Reactor execution (pandoc-wasm 1.1.0 style)
-        const wasi = new WASI(cliArgs, ['LC_ALL=C.UTF-8'], fds, { debug: false });
-        const instance = await WebAssembly.instantiate(wasmState.wasmModule, {
-          wasi_snapshot_preview1: wasi.wasiImport
-        });
-
-        wasi.inst = instance;
-        if (typeof instance.exports._initialize === 'function') {
-          instance.exports._initialize();
-        }
-
-        const encoder = new TextEncoder();
-        const memory = instance.exports.memory;
-        const malloc = instance.exports.malloc;
-        const free = instance.exports.free;
-
-        if (typeof malloc !== 'function') {
-          throw new Error('GHC Reactor module missing malloc export.');
-        }
-
-        // Helper to allocate C string in Wasm linear memory
-        const allocCStr = (str) => {
-          const encoded = encoder.encode(str + '\0');
-          const ptr = malloc(encoded.length);
-          new Uint8Array(memory.buffer, ptr, encoded.length).set(encoded);
-          return ptr;
-        };
-
-        // Initialize Haskell RTS with heap options
-        const rtsArgs = ['pandoc.wasm', '+RTS', '-H64m', '-RTS'];
-        const rtsArgPtrs = rtsArgs.map(allocCStr);
-        const rtsArgvPtr = malloc(rtsArgPtrs.length * 4);
-        const rtsArgcPtr = malloc(4);
-        const view32 = new DataView(memory.buffer);
-        rtsArgPtrs.forEach((p, idx) => view32.setUint32(rtsArgvPtr + idx * 4, p, true));
-        view32.setInt32(rtsArgcPtr, rtsArgPtrs.length, true);
-
-        instance.exports.hs_init_with_rtsopts(rtsArgcPtr, rtsArgvPtr);
-
-        // Pass CLI args string to wasm_main(argsPtr, argsLen)
-        const joinedArgs = cliArgs.slice(1).join(' ');
-        const argsBytes = encoder.encode(joinedArgs);
-        const argsPtr = malloc(argsBytes.length);
-        new Uint8Array(memory.buffer, argsPtr, argsBytes.length).set(argsBytes);
-
-        logEvent('WASI', `Invoking GHC wasm_main("${joinedArgs}")...`);
-        instance.exports.wasm_main(argsPtr, argsBytes.length);
-
-        if (typeof free === 'function') {
-          free(argsPtr);
-          rtsArgPtrs.forEach(free);
-          free(rtsArgvPtr);
-          free(rtsArgcPtr);
-        }
-      } else {
-        // Standard WASI Command (`_start`) execution
-        const wasi = new WASI(cliArgs, ['LC_ALL=C.UTF-8'], fds, { debug: false });
-        const instance = await WebAssembly.instantiate(wasmState.wasmModule, {
-          wasi_snapshot_preview1: wasi.wasiImport
-        });
-
-        logEvent('WASI', 'Starting WASI command instance (_start)...');
-        const exitCode = wasi.start(instance);
-        logEvent('WASI', `Process exited with code ${exitCode}`);
-        if (exitCode !== 0 && exitCode !== undefined) {
-          throw new Error(stderrChunks.join('\n') || `Pandoc exited with code ${exitCode}`);
-        }
+      let result;
+      try {
+        result = await api.convert(options, null, files);
+      } catch (err) {
+        throw new Error(err?.message || String(err));
       }
 
-      // Extract converted bytes from the virtual output File inside `/work`
-      const resultEntry = workDir.dir.contents.get(outputFileName);
-      if (!resultEntry || !resultEntry.data || resultEntry.data.byteLength === 0) {
-        const errMsg = stderrChunks.join('\n') || 'Pandoc produced an empty output file. Check source format compatibility.';
-        throw new Error(errMsg);
+      if (result.stderr) {
+        String(result.stderr).split('\n').filter(Boolean).forEach(l => logEvent('PANDOC', `[stderr] ${l}`));
+      }
+      if (Array.isArray(result.warnings) && result.warnings.length) {
+        logEvent('PANDOC', `${result.warnings.length} warning(s) reported.`);
+      }
+
+      let out = result.files ? result.files[outputFileName] : undefined;
+      if (out == null && result.stdout) out = result.stdout;
+
+      let outputBytes = null;
+      if (out instanceof Blob) outputBytes = await out.arrayBuffer();
+      else if (typeof out === 'string') outputBytes = new TextEncoder().encode(out).buffer;
+      else if (out instanceof Uint8Array) outputBytes = out.slice().buffer;
+      else if (out instanceof ArrayBuffer) outputBytes = out;
+
+      if (!outputBytes || outputBytes.byteLength === 0) {
+        throw new Error(result.stderr || 'Pandoc produced an empty output file. Check source format compatibility.');
       }
 
       const elapsedMs = Math.round(performance.now() - tStart);
-      const outputBytes = new Uint8Array(resultEntry.data).buffer;
       logEvent('PANDOC', `Conversion finished in ${elapsedMs} ms -> ${outputFileName} (${formatBytes(outputBytes.byteLength)})`);
-
-      return {
-        outputBytes,
-        elapsedMs,
-        stderr: stderrChunks.join('\n'),
-        stdout: stdoutChunks.join('\n')
-      };
+      return { outputBytes, elapsedMs, stderr: result.stderr || '', stdout: result.stdout || '' };
     }
 
     // =========================================================================
     // 3b. TYPST.WASM (typst.ts) COMPILER: Typst source -> PDF, cached in IndexedDB
     // =========================================================================
-    const TYPST_TS_VERSION = '0.6.0';
-    const TYPST_BUNDLE_URL = `https://cdn.jsdelivr.net/npm/@myriaddreamin/typst.ts@${TYPST_TS_VERSION}/dist/esm/contrib/all-in-one.bundle.js`;
-    const TYPST_COMPILER_URL = `https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@${TYPST_TS_VERSION}/pkg/typst_ts_web_compiler_bg.wasm`;
-    const TYPST_CACHE_KEY = `typst_ts_compiler_${TYPST_TS_VERSION.replace(/\./g, '_')}`;
+    const TYPST_VERSION_CANDIDATES = ['0.6.0', '0.5.4', '0.5.2', '0.5.0'];
+    let TYPST_TS_VERSION = TYPST_VERSION_CANDIDATES[0];
+    const typstCompilerUrl = (v = TYPST_TS_VERSION) => `https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@${v}/pkg/typst_ts_web_compiler_bg.wasm`;
+    const typstCacheKey = (v = TYPST_TS_VERSION) => `typst_ts_compiler_${v.replace(/\./g, '_')}`;
 
     const typstState = {
       status: 'not_downloaded', // 'not_downloaded' | 'downloading' | 'initializing' | 'ready' | 'error'
@@ -1573,7 +1566,7 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       lastCompileMs: null
     };
 
-    document.getElementById('typst-source-label').textContent = `Source: ${TYPST_COMPILER_URL}`;
+    document.getElementById('typst-source-label').textContent = `Source: ${typstCompilerUrl()} (version auto-selected)`;
 
     function setTypstProgress(visible, pct = 0, label = '') {
       document.getElementById('typst-progress-wrapper').classList.toggle('hidden', !visible);
@@ -1663,9 +1656,14 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
 
     async function restoreCachedTypstIfPresent() {
       try {
-        const cached = await vfs.getSystemBlob(TYPST_CACHE_KEY);
+        let cached = null;
+        for (const v of TYPST_VERSION_CANDIDATES) {
+          cached = await vfs.getSystemBlob(typstCacheKey(v));
+          if (cached?.data) { TYPST_TS_VERSION = v; break; }
+        }
         if (cached?.data && cached.data.byteLength > 256 * 1024) {
           typstState.wasmBytes = new Uint8Array(cached.data);
+          typstState.cachedVersion = TYPST_TS_VERSION;
           logEvent('IDB', `Found cached typst compiler in IndexedDB (${formatBytes(cached.data.byteLength)}).`);
         } else {
           logEvent('INFO', 'typst.wasm not cached yet. It downloads on first PDF export.');
@@ -1677,28 +1675,69 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
     }
 
     async function downloadTypstWasm(force = false) {
-      if (typstState.wasmBytes && !force) return;
+      if (typstState.wasmBytes && typstState.cachedVersion === TYPST_TS_VERSION && !force) return;
       typstState.status = 'downloading';
       updateTypstUI();
-      logEvent('DOWNLOAD', `Initiating GET request to ${TYPST_COMPILER_URL}`);
+      logEvent('DOWNLOAD', `Initiating GET request to ${typstCompilerUrl()}`);
       const t0 = performance.now();
       let lastLogged = -20;
-      const bytes = await downloadBinary(TYPST_COMPILER_URL, (got, total) => {
-        const pct = total ? (got / total) * 100 : 60;
-        setTypstProgress(true, pct, total ? `${formatBytes(got)} / ${formatBytes(total)}` : `Downloaded ${formatBytes(got)}`);
-        if (total && pct >= lastLogged + 20) {
+      const bytes = await downloadBinary(typstCompilerUrl(), (got, total) => {
+        const pct = total ? Math.min(99, (got / total) * 100) : 60;
+        setTypstProgress(true, pct, `Downloaded ${formatBytes(got)}`);
+        if (total && pct >= lastLogged + 25) {
           lastLogged = pct;
-          logEvent('DOWNLOAD', `typst.wasm progress: ${Math.round(pct)}% (${formatBytes(got)} / ${formatBytes(total)})`);
+          logEvent('DOWNLOAD', `typst.wasm streamed ${formatBytes(got)}`);
         }
       });
       if (bytes.byteLength < 8 || bytes[0] !== 0x00 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) {
         throw new Error('Downloaded typst compiler is not a valid WebAssembly binary.');
       }
       logEvent('DOWNLOAD', `typst.wasm received: ${formatBytes(bytes.byteLength)} in ${((performance.now() - t0) / 1000).toFixed(2)}s`);
-      await vfs.saveSystemBlob(TYPST_CACHE_KEY, bytes.buffer.slice(0), { sourceUrl: TYPST_COMPILER_URL });
+      await vfs.saveSystemBlob(typstCacheKey(), bytes.buffer.slice(0), { sourceUrl: typstCompilerUrl() });
       logEvent('IDB', `Cached typst compiler (${formatBytes(bytes.byteLength)}) in IndexedDB.`);
       typstState.wasmBytes = bytes;
+      typstState.cachedVersion = TYPST_TS_VERSION;
       await updateStorageQuotaUI();
+    }
+
+    /** Tries several typst.ts versions and load methods until the global $typst exists. */
+    async function loadTypstRuntime() {
+      if (window.$typst) return;
+      const errors = [];
+      for (const v of TYPST_VERSION_CANDIDATES) {
+        const base = `@myriaddreamin/typst.ts@${v}`;
+        // 1) classic all-in-one bundle that registers window.$typst
+        for (const file of ['all-in-one.bundle.js', 'all-in-one-lite.bundle.js']) {
+          const url = `https://cdn.jsdelivr.net/npm/${base}/dist/esm/contrib/${file}`;
+          try {
+            await loadScriptOnce(url, { module: true });
+            for (let i = 0; i < 30 && !window.$typst; i++) await new Promise(r => setTimeout(r, 100));
+            if (window.$typst) { TYPST_TS_VERSION = v; logEvent('INFO', `typst.ts ${v} loaded via ${file}`); return; }
+            errors.push(`${url}: no $typst global`);
+          } catch (e) {
+            document.querySelector(`script[data-src="${url}"]`)?.remove();
+            errors.push(`${url}: ${e.message}`);
+          }
+        }
+        // 2) ES module imports
+        const esmUrls = [
+          `https://esm.sh/${base}/dist/esm/contrib/snippet.mjs`,
+          `https://esm.sh/${base}`,
+          `https://cdn.jsdelivr.net/npm/${base}/dist/esm/contrib/snippet.mjs`
+        ];
+        for (const url of esmUrls) {
+          try {
+            const mod = await import(url);
+            const t = mod.$typst || mod.default?.$typst;
+            if (t) { window.$typst = t; TYPST_TS_VERSION = v; logEvent('INFO', `typst.ts ${v} loaded as ES module from ${url}`); return; }
+            errors.push(`${url}: module has no $typst export`);
+          } catch (e) {
+            errors.push(`${url}: ${e.message}`);
+          }
+        }
+      }
+      errors.slice(0, 12).forEach(e => logEvent('ERROR', `Typst runtime attempt failed: ${e}`));
+      throw new Error('Could not load the typst.ts runtime from jsDelivr or esm.sh (see logger). Check your connection or content blockers.');
     }
 
     /**
@@ -1711,19 +1750,20 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
 
       typstState.initPromise = (async () => {
         try {
+          typstState.status = 'initializing';
+          updateTypstUI();
+          setTypstProgress(true, 20, 'Loading typst.ts runtime...');
+          await loadTypstRuntime();
           await downloadTypstWasm(force);
           typstState.status = 'initializing';
           updateTypstUI();
-          setTypstProgress(true, 90, 'Loading typst.ts runtime & fonts...');
+          setTypstProgress(true, 90, 'Starting compiler & loading fonts...');
 
-          logEvent('INFO', `Loading typst.ts runtime ${TYPST_TS_VERSION} from jsDelivr...`);
-          await loadScriptOnce(TYPST_BUNDLE_URL, { module: true });
-          // The bundle registers the global `$typst` snippet; wait briefly if it is not there yet
-          for (let i = 0; i < 50 && !window.$typst; i++) await new Promise(r => setTimeout(r, 100));
-          if (!window.$typst) throw new Error('typst.ts runtime did not expose the global $typst object.');
-
-          const wasmCopy = typstState.wasmBytes.slice(); // keep the cached copy intact
-          window.$typst.setCompilerInitOptions({ getModule: () => wasmCopy });
+          // Hand typst.ts a same-origin blob: URL (the canonical getModule form) so it never touches the network for the wasm
+          if (typstState.blobUrl) URL.revokeObjectURL(typstState.blobUrl);
+          typstState.blobUrl = URL.createObjectURL(new Blob([typstState.wasmBytes], { type: 'application/wasm' }));
+          window.$typst.setCompilerInitOptions({ getModule: () => typstState.blobUrl });
+          logEvent('INFO', `Typst compiler module served from ${typstState.blobUrl}`);
 
           const t0 = performance.now();
           await window.$typst.pdf({ mainContent: '#set page(width: 60pt, height: 40pt, margin: 4pt)\nOK' });
@@ -1735,6 +1775,8 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
           typstState.status = 'error';
           updateTypstUI();
           logEvent('ERROR', `Typst init failed: ${formatTypstError(err)}`);
+          if (err?.stack) logEvent('ERROR', `Stack: ${String(err.stack).split('\n').slice(0, 4).join(' | ')}`);
+          if (/fetch/i.test(String(err?.message || err))) logEvent('INFO', 'A network request inside typst.ts failed (likely its default font download from jsDelivr). Check blockers/connection.');
           throw new Error(`Typst compiler failed to start: ${formatTypstError(err)}`);
         } finally {
           setTypstProgress(false);
@@ -2604,7 +2646,7 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       manualTypstLoad();
     });
     document.getElementById('typst-clear-cache-btn').addEventListener('click', async () => {
-      await vfs.deleteSystemBlob(TYPST_CACHE_KEY);
+      for (const v of TYPST_VERSION_CANDIDATES) await vfs.deleteSystemBlob(typstCacheKey(v));
       typstState.wasmBytes = null;
       typstState.status = 'not_downloaded';
       typstState.lastCompileMs = null;
