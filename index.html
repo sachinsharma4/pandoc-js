@@ -13,7 +13,10 @@
   <!-- Tailwind CSS with Class-Based Dark Mode -->
   <!-- Official pandoc-wasm package (loaded from unpkg) imports its WASI shim by bare name -->
   <script type="importmap">
-    { "imports": { "@bjorn3/browser_wasi_shim": "https://esm.sh/@bjorn3/browser_wasi_shim@0.4.2" } }
+    { "imports": {
+        "@bjorn3/browser_wasi_shim": "https://cdn.jsdelivr.net/npm/@bjorn3/browser_wasi_shim@0.4.2/dist/index.js",
+        "@bjorn3/browser_wasi_shim/": "https://cdn.jsdelivr.net/npm/@bjorn3/browser_wasi_shim@0.4.2/"
+      } }
   </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -1185,32 +1188,49 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       return originalFetch(input, init);
     };
 
+    // The package's index.browser.js does `import "./pandoc.wasm"` (bundler-only), which fails in a plain
+    // browser. So we import its core module directly and hand it the wasm bytes ourselves.
     let pandocApi = null;
-    async function loadPandocApi() {
+    async function loadPandocApi(wasmBytes) {
       if (pandocApi) return pandocApi;
-      const candidates = [
-        'https://unpkg.com/pandoc-wasm@1.1.0/src/index.browser.js',
-        'https://esm.sh/pandoc-wasm@1.1.0',
-        'https://esm.sh/pandoc-wasm@1.1.0/src/index.browser.js'
+      const coreUrls = [
+        'https://unpkg.com/pandoc-wasm@1.1.0/src/core.js',
+        'https://cdn.jsdelivr.net/npm/pandoc-wasm@1.1.0/src/core.js'
       ];
       const errors = [];
-      for (const url of candidates) {
+      for (const url of coreUrls) {
         try {
-          logEvent('WASI', `Loading official pandoc-wasm API from ${url}`);
-          const mod = await import(url);
-          const api = typeof mod.convert === 'function' ? mod : mod.default;
+          logEvent('WASI', `Loading pandoc-wasm core from ${url}`);
+          const core = await import(url);
+          logEvent('WASI', `core.js exports: [${Object.keys(core).join(', ')}]`);
+          const factory = core.createPandocInstance || core.default?.createPandocInstance;
+          let api;
+          if (typeof factory === 'function') {
+            try {
+              api = await factory(wasmBytes.slice(0));
+            } catch (e1) {
+              logEvent('ERROR', `createPandocInstance(bytes) failed: ${e1.message}. Retrying with a compiled module...`);
+              try {
+                api = await factory(await WebAssembly.compile(wasmBytes.slice(0)));
+              } catch (e2) {
+                throw e1;
+              }
+            }
+          } else if (typeof core.convert === 'function') {
+            api = core;
+          }
           if (api && typeof api.convert === 'function') {
             pandocApi = api;
-            logEvent('WASI', 'pandoc-wasm API loaded (convert/query).');
+            logEvent('WASI', 'pandoc-wasm instance created (convert/query available).');
             return api;
           }
-          errors.push(`${url}: module has no convert() export`);
+          errors.push(`${url}: no usable convert() (exports: ${Object.keys(core).join(', ')}; instance keys: ${api ? Object.keys(api).join(', ') : 'none'})`);
         } catch (e) {
           errors.push(`${url}: ${e.message}`);
-          logEvent('ERROR', `pandoc-wasm package load failed: ${url} (${e.message})`);
+          logEvent('ERROR', `pandoc-wasm core load failed: ${url} (${e.message})`);
         }
       }
-      throw new Error(`Could not load the pandoc-wasm JavaScript API.\n${errors.join('\n')}`);
+      throw new Error(`Could not start pandoc-wasm.\n${errors.join('\n')}`);
     }
 
     /** Fetches the first mirror that answers with HTTP 200 and a wasm payload. */
@@ -1312,7 +1332,8 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       pandocWasmCacheBytes = new Uint8Array(arrayBuffer);
       const t0 = performance.now();
       try {
-        const api = await loadPandocApi();
+        pandocApi = null;
+        const api = await loadPandocApi(arrayBuffer);
         let version = 'unknown';
         try {
           version = await api.query({ query: 'version' });
