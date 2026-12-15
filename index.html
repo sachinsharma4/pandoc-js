@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-  <title>Pandoc WASI Studio — Mobile Document Converter & IndexedDB VFS</title>
+  <title>Pandoc WASI Studio — Document Converter, Typst PDF & IndexedDB VFS</title>
 
   <!-- Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -181,6 +181,20 @@
             <span>Download pandoc.wasm</span>
           </button>
         </div>
+
+        <!-- Quick Typst Status Card inside Drawer -->
+        <div class="mx-3 mt-3 p-3.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">Typst WASM (PDF)</span>
+            <span id="drawer-typst-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+          </div>
+          <p id="drawer-typst-desc" class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-3">
+            Not loaded. Downloads automatically the first time you export a PDF.
+          </p>
+          <button type="button" id="drawer-download-typst-btn" class="w-full py-2.5 px-3 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 dark:hover:bg-slate-600 text-white text-xs font-semibold shadow-sm transition-all flex items-center justify-center gap-2 min-h-[40px]">
+            <span>Download typst.wasm</span>
+          </button>
+        </div>
       </div>
 
       <!-- Bottom Drawer Storage & Files API Info -->
@@ -351,27 +365,61 @@
                     <label for="conv-from-format" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Source Format (-f)</label>
                     <select id="conv-from-format" class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500 min-h-[44px]">
                       <option value="auto">Auto-Detect (by extension)</option>
-                      <option value="markdown">Markdown (pandoc)</option>
-                      <option value="gfm">GitHub Flavored Markdown (gfm)</option>
-                      <option value="commonmark">CommonMark</option>
-                      <option value="html">HTML</option>
-                      <option value="docx">Word Document (docx)</option>
-                      <option value="epub">EPUB eBook (epub)</option>
-                      <option value="odt">OpenDocument Text (odt)</option>
-                      <option value="latex">LaTeX (latex)</option>
-                      <option value="rst">reStructuredText (rst)</option>
-                      <option value="org">Emacs Org-mode (org)</option>
-                      <option value="mediawiki">MediaWiki</option>
-                      <option value="asciidoc">AsciiDoc</option>
-                      <option value="rtf">Rich Text Format (rtf)</option>
-                      <option value="csv">CSV Table (csv)</option>
-                      <option value="tsv">TSV Table (tsv)</option>
-                      <option value="json">Pandoc JSON AST</option>
-                      <option value="docbook">DocBook XML</option>
-                      <option value="jats">JATS XML</option>
-                      <option value="man">Groff Man Page (man)</option>
-                      <option value="textile">Textile</option>
-                      <option value="typst">Typst</option>
+                      <optgroup label="Markdown family">
+                        <option value="markdown">Markdown (pandoc)</option>
+                        <option value="gfm">GitHub Flavored Markdown</option>
+                        <option value="commonmark">CommonMark</option>
+                        <option value="commonmark_x">CommonMark + extensions</option>
+                        <option value="markdown_strict">Markdown (strict)</option>
+                        <option value="markdown_mmd">MultiMarkdown</option>
+                        <option value="markdown_phpextra">PHP Markdown Extra</option>
+                        <option value="djot">Djot</option>
+                      </optgroup>
+                      <optgroup label="Documents">
+                        <option value="html">HTML</option>
+                        <option value="docx">Word (.docx)</option>
+                        <option value="pptx">PowerPoint (.pptx)</option>
+                        <option value="xlsx">Excel (.xlsx)</option>
+                        <option value="odt">OpenDocument Text (.odt)</option>
+                        <option value="epub">EPUB eBook</option>
+                        <option value="rtf">Rich Text Format</option>
+                        <option value="ipynb">Jupyter Notebook</option>
+                        <option value="fb2">FictionBook (fb2)</option>
+                        <option value="pdf">PDF (text extraction via pdf.js)</option>
+                      </optgroup>
+                      <optgroup label="Markup">
+                        <option value="latex">LaTeX</option>
+                        <option value="typst">Typst</option>
+                        <option value="rst">reStructuredText</option>
+                        <option value="org">Emacs Org-mode</option>
+                        <option value="mediawiki">MediaWiki</option>
+                        <option value="dokuwiki">DokuWiki</option>
+                        <option value="textile">Textile</option>
+                        <option value="jira">Jira wiki</option>
+                        <option value="muse">Muse</option>
+                        <option value="twiki">TWiki</option>
+                        <option value="tikiwiki">TikiWiki</option>
+                        <option value="vimwiki">Vimwiki</option>
+                        <option value="creole">Creole</option>
+                        <option value="t2t">txt2tags</option>
+                        <option value="haddock">Haddock</option>
+                        <option value="man">Groff man page</option>
+                        <option value="pod">Perl POD</option>
+                      </optgroup>
+                      <optgroup label="Data & bibliography">
+                        <option value="csv">CSV table</option>
+                        <option value="tsv">TSV table</option>
+                        <option value="json">Pandoc JSON AST</option>
+                        <option value="native">Pandoc native</option>
+                        <option value="opml">OPML</option>
+                        <option value="docbook">DocBook XML</option>
+                        <option value="jats">JATS XML</option>
+                        <option value="bibtex">BibTeX</option>
+                        <option value="biblatex">BibLaTeX</option>
+                        <option value="csljson">CSL JSON</option>
+                        <option value="endnotexml">EndNote XML</option>
+                        <option value="ris">RIS</option>
+                      </optgroup>
                     </select>
                   </div>
 
@@ -379,27 +427,74 @@
                   <div>
                     <label for="conv-to-format" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Target Format (-t)</label>
                     <select id="conv-to-format" class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500 min-h-[44px]">
-                      <option value="html">HTML5 (.html)</option>
-                      <option value="markdown">Markdown </option>option>
-                      <option value="pdf">pdf</option>
-                      <option value="gfm">GitHub Markdown (.md)</option>
-                      <option value="docx">Word Document (.docx)</option>
-                      <option value="epub">EPUB3 eBook (.epub)</option>
-                      <option value="odt">OpenDocument Text (.odt)</option>
-                      <option value="latex">LaTeX (.tex)</option>
-                      <option value="rst">reStructuredText (.rst)</option>
-                      <option value="org">Emacs Org-mode (.org)</option>
-                      <option value="asciidoc">AsciiDoc (.adoc)</option>
-                      <option value="mediawiki">MediaWiki (.wiki)</option>
-                      <option value="rtf">Rich Text Format (.rtf)</option>
-                      <option value="plain">Plain Text (.txt)</option>
-                      <option value="revealjs">Reveal.js Slides (.html)</option>
-                      <option value="slidy">Slidy Slides (.html)</option>
-                      <option value="json">Pandoc JSON AST (.json)</option>
-                      <option value="docbook5">DocBook 5 (.xml)</option>
-                      <option value="jats">JATS XML (.xml)</option>
-                      <option value="man">Groff Man Page (.1)</option>
-                      <option value="typst">Typst (.typ)</option>
+                      <optgroup label="Documents">
+                        <option value="pdf">PDF (.pdf) via Typst</option>
+                        <option value="docx">Word (.docx)</option>
+                        <option value="odt">OpenDocument Text (.odt)</option>
+                        <option value="opendocument">Flat OpenDocument (.fodt)</option>
+                        <option value="pptx">PowerPoint (.pptx)</option>
+                        <option value="rtf">Rich Text Format (.rtf)</option>
+                        <option value="epub">EPUB3 eBook (.epub)</option>
+                        <option value="epub2">EPUB2 eBook (.epub)</option>
+                        <option value="fb2">FictionBook (.fb2)</option>
+                        <option value="ipynb">Jupyter Notebook (.ipynb)</option>
+                        <option value="icml">InDesign ICML (.icml)</option>
+                        <option value="tei">TEI Simple (.xml)</option>
+                      </optgroup>
+                      <optgroup label="Web & slides">
+                        <option value="html">HTML5 (.html)</option>
+                        <option value="html4">HTML4 (.html)</option>
+                        <option value="revealjs">Reveal.js slides (.html)</option>
+                        <option value="slidy">Slidy slides (.html)</option>
+                        <option value="slideous">Slideous slides (.html)</option>
+                        <option value="s5">S5 slides (.html)</option>
+                        <option value="dzslides">DZSlides (.html)</option>
+                      </optgroup>
+                      <optgroup label="Markdown family">
+                        <option value="markdown">Pandoc Markdown (.md)</option>
+                        <option value="gfm">GitHub Markdown (.md)</option>
+                        <option value="commonmark">CommonMark (.md)</option>
+                        <option value="commonmark_x">CommonMark + extensions (.md)</option>
+                        <option value="markdown_strict">Markdown strict (.md)</option>
+                        <option value="markdown_mmd">MultiMarkdown (.md)</option>
+                        <option value="markdown_phpextra">PHP Markdown Extra (.md)</option>
+                        <option value="djot">Djot (.dj)</option>
+                      </optgroup>
+                      <optgroup label="Markup & text">
+                        <option value="latex">LaTeX (.tex)</option>
+                        <option value="beamer">Beamer slides (.tex)</option>
+                        <option value="context">ConTeXt (.tex)</option>
+                        <option value="typst">Typst (.typ)</option>
+                        <option value="rst">reStructuredText (.rst)</option>
+                        <option value="org">Emacs Org-mode (.org)</option>
+                        <option value="asciidoc">AsciiDoc (.adoc)</option>
+                        <option value="asciidoctor">Asciidoctor (.adoc)</option>
+                        <option value="mediawiki">MediaWiki (.wiki)</option>
+                        <option value="dokuwiki">DokuWiki (.txt)</option>
+                        <option value="xwiki">XWiki (.xwiki)</option>
+                        <option value="zimwiki">ZimWiki (.txt)</option>
+                        <option value="jira">Jira wiki (.jira)</option>
+                        <option value="textile">Textile (.textile)</option>
+                        <option value="muse">Muse (.muse)</option>
+                        <option value="haddock">Haddock (.hs)</option>
+                        <option value="man">Groff man (.1)</option>
+                        <option value="ms">Groff ms (.ms)</option>
+                        <option value="texinfo">Texinfo (.texi)</option>
+                        <option value="plain">Plain text (.txt)</option>
+                      </optgroup>
+                      <optgroup label="Data & bibliography">
+                        <option value="json">Pandoc JSON AST (.json)</option>
+                        <option value="native">Pandoc native (.native)</option>
+                        <option value="opml">OPML (.opml)</option>
+                        <option value="docbook4">DocBook 4 (.xml)</option>
+                        <option value="docbook5">DocBook 5 (.xml)</option>
+                        <option value="jats">JATS XML (.xml)</option>
+                        <option value="jats_archiving">JATS Archiving (.xml)</option>
+                        <option value="jats_articleauthoring">JATS Article Authoring (.xml)</option>
+                        <option value="bibtex">BibTeX (.bib)</option>
+                        <option value="biblatex">BibLaTeX (.bib)</option>
+                        <option value="csljson">CSL JSON (.json)</option>
+                      </optgroup>
                     </select>
                   </div>
                 </div>
@@ -423,8 +518,35 @@
 
                   <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer min-h-[44px]">
                     <input type="checkbox" id="opt-katex" class="w-4 h-4 rounded text-brand-600 focus:ring-brand-500" />
-                    <span class="text-xs font-medium">KaTeX Math</span>
+                    <span class="text-xs font-medium">KaTeX Math <code class="text-[10px] opacity-70">(HTML)</code></span>
                   </label>
+                </div>
+
+                <!-- PDF / Typst layout options -->
+                <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-2.5">
+                  <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">PDF / Typst layout</p>
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label for="opt-papersize" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Paper size</label>
+                      <select id="opt-papersize" class="w-full py-2 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium min-h-[40px]">
+                        <option value="a4">A4</option>
+                        <option value="us-letter">US Letter</option>
+                        <option value="a5">A5</option>
+                        <option value="a3">A3</option>
+                        <option value="us-legal">US Legal</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="opt-fontsize" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Font size</label>
+                      <select id="opt-fontsize" class="w-full py-2 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium min-h-[40px]">
+                        <option value="10pt">10 pt</option>
+                        <option value="11pt" selected>11 pt</option>
+                        <option value="12pt">12 pt</option>
+                        <option value="14pt">14 pt</option>
+                      </select>
+                    </div>
+                  </div>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">PDF output runs Pandoc &rarr; Typst &rarr; <code>typst.wasm</code> entirely in your browser. Typst (.typ) files go straight to the compiler.</p>
                 </div>
 
                 <!-- Convert Action Button -->
@@ -593,6 +715,56 @@
               <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
                 <span class="text-[11px] text-slate-500 dark:text-slate-400 block">Shim Version</span>
                 <span class="text-sm font-bold font-mono mt-0.5 block">wasi_shim 0.4.2</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Typst WASM Control Card -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>Typst WebAssembly Compiler (PDF)</span>
+                  <span id="typst-status-pill" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">Not Downloaded</span>
+                </h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono break-all" id="typst-source-label"></p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="typst-download-btn" class="py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-xs flex items-center gap-2 min-h-[44px]">
+                  <span id="typst-download-btn-label">Download typst.wasm</span>
+                </button>
+                <button type="button" id="typst-clear-cache-btn" class="py-2.5 px-3.5 rounded-xl border border-rose-300 dark:border-rose-800/70 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold min-h-[44px]">
+                  Clear Typst Cache
+                </button>
+              </div>
+            </div>
+
+            <div id="typst-progress-wrapper" class="hidden">
+              <div class="flex justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
+                <span id="typst-progress-label">Connecting...</span>
+                <span id="typst-progress-pct">0%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div id="typst-progress-bar" class="h-full bg-emerald-400 rounded-full transition-all duration-150" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                <span class="text-[11px] text-slate-500 dark:text-slate-400 block">Cached Compiler Size</span>
+                <span id="metric-typst-size" class="text-sm font-bold font-mono mt-0.5 block">0 MB</span>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                <span class="text-[11px] text-slate-500 dark:text-slate-400 block">Last PDF Compile</span>
+                <span id="metric-typst-compile" class="text-sm font-bold font-mono mt-0.5 block">—</span>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                <span class="text-[11px] text-slate-500 dark:text-slate-400 block">Binding</span>
+                <span class="text-sm font-bold font-mono mt-0.5 block">typst.ts 0.6.0</span>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                <span class="text-[11px] text-slate-500 dark:text-slate-400 block">Fonts</span>
+                <span class="text-sm font-bold font-mono mt-0.5 block">CDN default set</span>
               </div>
             </div>
           </div>
@@ -1251,11 +1423,9 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       const cliArgs = ['pandoc.wasm', `/work/${inputFileName}`];
       if (fromFormat && fromFormat !== 'auto') {
         cliArgs.push('-f', fromFormat);
-        alert(fromFormat);
       }
       if (toFormat) {
         cliArgs.push('-t', toFormat);
-        alert(toFormat);
       }
       cliArgs.push('-o', `/work/${outputFileName}`);
       for (const flag of flags) {
@@ -1389,56 +1559,377 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
     }
 
     // =========================================================================
+    // 3b. TYPST.WASM (typst.ts) COMPILER: Typst source -> PDF, cached in IndexedDB
+    // =========================================================================
+    const TYPST_TS_VERSION = '0.6.0';
+    const TYPST_BUNDLE_URL = `https://cdn.jsdelivr.net/npm/@myriaddreamin/typst.ts@${TYPST_TS_VERSION}/dist/esm/contrib/all-in-one.bundle.js`;
+    const TYPST_COMPILER_URL = `https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@${TYPST_TS_VERSION}/pkg/typst_ts_web_compiler_bg.wasm`;
+    const TYPST_CACHE_KEY = `typst_ts_compiler_${TYPST_TS_VERSION.replace(/\./g, '_')}`;
+
+    const typstState = {
+      status: 'not_downloaded', // 'not_downloaded' | 'downloading' | 'initializing' | 'ready' | 'error'
+      wasmBytes: null,          // Uint8Array
+      initPromise: null,
+      lastCompileMs: null
+    };
+
+    document.getElementById('typst-source-label').textContent = `Source: ${TYPST_COMPILER_URL}`;
+
+    function setTypstProgress(visible, pct = 0, label = '') {
+      document.getElementById('typst-progress-wrapper').classList.toggle('hidden', !visible);
+      document.getElementById('typst-progress-bar').style.width = `${pct}%`;
+      document.getElementById('typst-progress-pct').textContent = `${Math.round(pct)}%`;
+      document.getElementById('typst-progress-label').textContent = label;
+    }
+
+    function updateTypstUI() {
+      const pill = document.getElementById('typst-status-pill');
+      const dot = document.getElementById('drawer-typst-dot');
+      const desc = document.getElementById('drawer-typst-desc');
+      const drawerBtn = document.getElementById('drawer-download-typst-btn').querySelector('span');
+      const engineBtn = document.getElementById('typst-download-btn-label');
+      document.getElementById('metric-typst-size').textContent = typstState.wasmBytes ? formatBytes(typstState.wasmBytes.byteLength) : '0 MB';
+      document.getElementById('metric-typst-compile').textContent = typstState.lastCompileMs ? `${typstState.lastCompileMs} ms` : '—';
+
+      const s = typstState.status;
+      if (s === 'ready') {
+        pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300';
+        pill.textContent = 'Ready';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+        desc.textContent = 'Compiler ready. PDF export and .typ compilation work offline.';
+        drawerBtn.textContent = 'Reload typst.wasm';
+        engineBtn.textContent = 'Reload typst.wasm';
+      } else if (s === 'downloading' || s === 'initializing') {
+        pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand-100 text-brand-800 dark:bg-brand-500/20 dark:text-brand-300';
+        pill.textContent = s === 'downloading' ? 'Downloading' : 'Initializing';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-brand-500 animate-ping';
+        desc.textContent = s === 'downloading' ? 'Downloading compiler...' : 'Starting compiler & loading fonts...';
+      } else if (s === 'error') {
+        pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300';
+        pill.textContent = 'Error';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+        desc.textContent = 'Failed to start. Check the logger and retry.';
+      } else {
+        pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300';
+        pill.textContent = typstState.wasmBytes ? 'Cached (not started)' : 'Not Downloaded';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500';
+        desc.textContent = typstState.wasmBytes
+          ? 'Compiler cached in IndexedDB. Starts on first PDF export.'
+          : 'Not loaded. Downloads automatically the first time you export a PDF.';
+        drawerBtn.textContent = 'Download typst.wasm';
+        engineBtn.textContent = 'Download typst.wasm';
+      }
+    }
+
+    function loadScriptOnce(url, { module = false } = {}) {
+      return new Promise((resolve, reject) => {
+        const existing = document.querySelector(`script[data-src="${url}"]`);
+        if (existing) {
+          if (existing.dataset.loaded === '1') return resolve();
+          existing.addEventListener('load', () => resolve());
+          existing.addEventListener('error', () => reject(new Error(`Failed to load ${url}`)));
+          return;
+        }
+        const s = document.createElement('script');
+        s.src = url;
+        s.dataset.src = url;
+        if (module) s.type = 'module';
+        s.onload = () => { s.dataset.loaded = '1'; resolve(); };
+        s.onerror = () => reject(new Error(`Failed to load script ${url}`));
+        document.head.appendChild(s);
+      });
+    }
+
+    /** Streams a binary download and reports progress through the callback. */
+    async function downloadBinary(url, onProgress) {
+      const response = await fetch(url, { mode: 'cors' });
+      if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`);
+      const total = parseInt(response.headers.get('content-length') || '0', 10);
+      const reader = response.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.byteLength;
+        onProgress?.(received, total);
+      }
+      const out = new Uint8Array(received);
+      let off = 0;
+      for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+      return out;
+    }
+
+    async function restoreCachedTypstIfPresent() {
+      try {
+        const cached = await vfs.getSystemBlob(TYPST_CACHE_KEY);
+        if (cached?.data && cached.data.byteLength > 256 * 1024) {
+          typstState.wasmBytes = new Uint8Array(cached.data);
+          logEvent('IDB', `Found cached typst compiler in IndexedDB (${formatBytes(cached.data.byteLength)}).`);
+        } else {
+          logEvent('INFO', 'typst.wasm not cached yet. It downloads on first PDF export.');
+        }
+      } catch (err) {
+        logEvent('ERROR', `Failed restoring cached typst.wasm: ${err.message}`);
+      }
+      updateTypstUI();
+    }
+
+    async function downloadTypstWasm(force = false) {
+      if (typstState.wasmBytes && !force) return;
+      typstState.status = 'downloading';
+      updateTypstUI();
+      logEvent('DOWNLOAD', `Initiating GET request to ${TYPST_COMPILER_URL}`);
+      const t0 = performance.now();
+      let lastLogged = -20;
+      const bytes = await downloadBinary(TYPST_COMPILER_URL, (got, total) => {
+        const pct = total ? (got / total) * 100 : 60;
+        setTypstProgress(true, pct, total ? `${formatBytes(got)} / ${formatBytes(total)}` : `Downloaded ${formatBytes(got)}`);
+        if (total && pct >= lastLogged + 20) {
+          lastLogged = pct;
+          logEvent('DOWNLOAD', `typst.wasm progress: ${Math.round(pct)}% (${formatBytes(got)} / ${formatBytes(total)})`);
+        }
+      });
+      if (bytes.byteLength < 8 || bytes[0] !== 0x00 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) {
+        throw new Error('Downloaded typst compiler is not a valid WebAssembly binary.');
+      }
+      logEvent('DOWNLOAD', `typst.wasm received: ${formatBytes(bytes.byteLength)} in ${((performance.now() - t0) / 1000).toFixed(2)}s`);
+      await vfs.saveSystemBlob(TYPST_CACHE_KEY, bytes.buffer.slice(0), { sourceUrl: TYPST_COMPILER_URL });
+      logEvent('IDB', `Cached typst compiler (${formatBytes(bytes.byteLength)}) in IndexedDB.`);
+      typstState.wasmBytes = bytes;
+      await updateStorageQuotaUI();
+    }
+
+    /**
+     * Makes sure the typst.ts runtime is loaded, the compiler wasm is cached,
+     * and a warm-up compile has run (this also pulls the default fonts).
+     */
+    function ensureTypstReady({ force = false } = {}) {
+      if (typstState.status === 'ready' && !force) return Promise.resolve();
+      if (typstState.initPromise) return typstState.initPromise;
+
+      typstState.initPromise = (async () => {
+        try {
+          await downloadTypstWasm(force);
+          typstState.status = 'initializing';
+          updateTypstUI();
+          setTypstProgress(true, 90, 'Loading typst.ts runtime & fonts...');
+
+          logEvent('INFO', `Loading typst.ts runtime ${TYPST_TS_VERSION} from jsDelivr...`);
+          await loadScriptOnce(TYPST_BUNDLE_URL, { module: true });
+          // The bundle registers the global `$typst` snippet; wait briefly if it is not there yet
+          for (let i = 0; i < 50 && !window.$typst; i++) await new Promise(r => setTimeout(r, 100));
+          if (!window.$typst) throw new Error('typst.ts runtime did not expose the global $typst object.');
+
+          const wasmCopy = typstState.wasmBytes.slice(); // keep the cached copy intact
+          window.$typst.setCompilerInitOptions({ getModule: () => wasmCopy });
+
+          const t0 = performance.now();
+          await window.$typst.pdf({ mainContent: '#set page(width: 60pt, height: 40pt, margin: 4pt)\nOK' });
+          logEvent('INFO', `Typst warm-up compile finished in ${Math.round(performance.now() - t0)} ms`);
+
+          typstState.status = 'ready';
+          updateTypstUI();
+        } catch (err) {
+          typstState.status = 'error';
+          updateTypstUI();
+          logEvent('ERROR', `Typst init failed: ${formatTypstError(err)}`);
+          throw new Error(`Typst compiler failed to start: ${formatTypstError(err)}`);
+        } finally {
+          setTypstProgress(false);
+          typstState.initPromise = null;
+        }
+      })();
+      return typstState.initPromise;
+    }
+
+    function formatTypstError(err) {
+      if (Array.isArray(err)) return err.map(d => d?.message || JSON.stringify(d)).join('\n');
+      if (err && Array.isArray(err.diagnostics)) return err.diagnostics.map(d => d?.message || JSON.stringify(d)).join('\n');
+      if (err && err.message) return err.message;
+      return String(err);
+    }
+
+    async function compileTypstToPdf(typstSource) {
+      await ensureTypstReady();
+      logEvent('INFO', `Compiling Typst source (${formatBytes(typstSource.length)}) to PDF...`);
+      const t0 = performance.now();
+      let pdf;
+      try {
+        pdf = await window.$typst.pdf({ mainContent: typstSource });
+      } catch (err) {
+        throw new Error(`Typst compile error: ${formatTypstError(err)}`);
+      }
+      if (!pdf || !pdf.byteLength) throw new Error('Typst produced an empty PDF. Check the source for errors.');
+      typstState.lastCompileMs = Math.round(performance.now() - t0);
+      updateTypstUI();
+      logEvent('INFO', `Typst PDF ready: ${formatBytes(pdf.byteLength)} in ${typstState.lastCompileMs} ms`);
+      return pdf.slice().buffer;
+    }
+
+    // =========================================================================
+    // 3c. PDF INPUT: text extraction with pdf.js -> Markdown (then Pandoc)
+    // =========================================================================
+    const PDFJS_VERSION = '3.11.174';
+    const PDFJS_URL = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.min.js`;
+    const PDFJS_WORKER_URL = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.worker.min.js`;
+
+    async function loadPdfJs() {
+      if (window.pdfjsLib?.getDocument && window.pdfjsLib.GlobalWorkerOptions.workerSrc) return window.pdfjsLib;
+      logEvent('INFO', `Loading pdf.js ${PDFJS_VERSION} from cdnjs...`);
+      await loadScriptOnce(PDFJS_URL);
+      if (!window.pdfjsLib) throw new Error('pdf.js failed to initialise.');
+      // Cross-origin workers are blocked, so wrap the worker script in a same-origin Blob
+      const workerText = await (await fetch(PDFJS_WORKER_URL)).text();
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([workerText], { type: 'text/javascript' }));
+      return window.pdfjsLib;
+    }
+
+    async function extractPdfAsMarkdown(arrayBuffer) {
+      const pdfjs = await loadPdfJs();
+      const doc = await pdfjs.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)) }).promise;
+      logEvent('INFO', `PDF opened: ${doc.numPages} page(s). Extracting text...`);
+
+      const pages = [];
+      const heightSamples = [];
+      for (let p = 1; p <= doc.numPages; p++) {
+        const page = await doc.getPage(p);
+        const content = await page.getTextContent();
+        const lines = [];
+        for (const it of content.items) {
+          if (typeof it.str !== 'string' || !it.str.trim()) continue;
+          const x = it.transform[4];
+          const y = it.transform[5];
+          const h = Math.abs(it.transform[3]) || it.height || 10;
+          let line = lines.find(l => Math.abs(l.y - y) <= Math.max(2, h * 0.3));
+          if (!line) { line = { y, h: 0, parts: [] }; lines.push(line); }
+          line.h = Math.max(line.h, h);
+          line.parts.push({ x, w: it.width || 0, str: it.str });
+        }
+        lines.sort((a, b) => b.y - a.y);
+        for (const l of lines) {
+          l.parts.sort((a, b) => a.x - b.x);
+          let text = '';
+          let prevEnd = null;
+          for (const part of l.parts) {
+            if (prevEnd !== null && part.x - prevEnd > l.h * 0.15 && !text.endsWith(' ') && !part.str.startsWith(' ')) text += ' ';
+            text += part.str;
+            prevEnd = part.x + part.w;
+          }
+          l.text = text.replace(/\s+/g, ' ').trim();
+          if (l.text) heightSamples.push(...Array(Math.min(l.text.length, 80)).fill(l.h));
+        }
+        pages.push(lines.filter(l => l.text));
+      }
+
+      heightSamples.sort((a, b) => a - b);
+      const medianH = heightSamples.length ? heightSamples[Math.floor(heightSamples.length / 2)] : 10;
+
+      const out = [];
+      for (const lines of pages) {
+        let prev = null;
+        for (const l of lines) {
+          const ratio = l.h / medianH;
+          let text = l.text.replace(/^[•●▪◦]\s*/, '- ');
+          if (ratio >= 1.6 && text.length < 120) text = `# ${text}`;
+          else if (ratio >= 1.25 && text.length < 120) text = `## ${text}`;
+          if (prev && (prev.y - l.y) > Math.max(prev.h, l.h) * 1.7) out.push('');
+          if (text.startsWith('#') && out.length && out[out.length - 1] !== '') out.push('');
+          out.push(text);
+          prev = l;
+        }
+        out.push('');
+      }
+      const md = out.join('\n').trim();
+      if (!md) throw new Error('No extractable text found in this PDF (it may be a scanned image).');
+      logEvent('INFO', `Extracted ${md.length.toLocaleString()} characters from ${doc.numPages} page(s).`);
+      return md;
+    }
+
+    // =========================================================================
     // 4. FORMAT MAPPING & METADATA HELPERS
     // =========================================================================
+    const OFFICE = 'application/vnd.openxmlformats-officedocument';
     const TARGET_FORMAT_META = {
-      html:     { ext: 'html', mime: 'text/html', isBinary: false },
-      pdf:      { ext: 'pdf',  mime:'application/pdf', isBinary:true},
-      markdown: { ext: 'md',   mime: 'text/markdown', isBinary: false },
-      gfm:      { ext: 'md',   mime: 'text/markdown', isBinary: false },
-      docx:     { ext: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', isBinary: true },
-      epub:     { ext: 'epub', mime: 'application/epub+zip', isBinary: true },
+      // Documents
+      pdf:      { ext: 'pdf',  mime: 'application/pdf', isBinary: true },
+      docx:     { ext: 'docx', mime: `${OFFICE}.wordprocessingml.document`, isBinary: true },
       odt:      { ext: 'odt',  mime: 'application/vnd.oasis.opendocument.text', isBinary: true },
+      opendocument: { ext: 'fodt', mime: 'application/vnd.oasis.opendocument.text-flat-xml', isBinary: false },
+      pptx:     { ext: 'pptx', mime: `${OFFICE}.presentationml.presentation`, isBinary: true },
+      rtf:      { ext: 'rtf',  mime: 'application/rtf', isBinary: false },
+      epub:     { ext: 'epub', mime: 'application/epub+zip', isBinary: true },
+      epub2:    { ext: 'epub', mime: 'application/epub+zip', isBinary: true },
+      fb2:      { ext: 'fb2',  mime: 'application/x-fictionbook+xml', isBinary: false },
+      ipynb:    { ext: 'ipynb', mime: 'application/x-ipynb+json', isBinary: false },
+      icml:     { ext: 'icml', mime: 'application/xml', isBinary: false },
+      tei:      { ext: 'xml',  mime: 'application/tei+xml', isBinary: false },
+      // Web & slides
+      html:     { ext: 'html', mime: 'text/html', isBinary: false },
+      html4:    { ext: 'html', mime: 'text/html', isBinary: false },
+      revealjs: { ext: 'html', mime: 'text/html', isBinary: false },
+      slidy:    { ext: 'html', mime: 'text/html', isBinary: false },
+      slideous: { ext: 'html', mime: 'text/html', isBinary: false },
+      s5:       { ext: 'html', mime: 'text/html', isBinary: false },
+      dzslides: { ext: 'html', mime: 'text/html', isBinary: false },
+      // Markdown family
+      markdown: { ext: 'md', mime: 'text/markdown', isBinary: false },
+      gfm:      { ext: 'md', mime: 'text/markdown', isBinary: false },
+      commonmark:   { ext: 'md', mime: 'text/markdown', isBinary: false },
+      commonmark_x: { ext: 'md', mime: 'text/markdown', isBinary: false },
+      markdown_strict:   { ext: 'md', mime: 'text/markdown', isBinary: false },
+      markdown_mmd:      { ext: 'md', mime: 'text/markdown', isBinary: false },
+      markdown_phpextra: { ext: 'md', mime: 'text/markdown', isBinary: false },
+      djot:     { ext: 'dj',   mime: 'text/plain', isBinary: false },
+      // Markup & text
       latex:    { ext: 'tex',  mime: 'application/x-latex', isBinary: false },
+      beamer:   { ext: 'tex',  mime: 'application/x-latex', isBinary: false },
+      context:  { ext: 'tex',  mime: 'application/x-latex', isBinary: false },
+      typst:    { ext: 'typ',  mime: 'text/plain', isBinary: false },
       rst:      { ext: 'rst',  mime: 'text/x-rst', isBinary: false },
       org:      { ext: 'org',  mime: 'text/x-org', isBinary: false },
       asciidoc: { ext: 'adoc', mime: 'text/asciidoc', isBinary: false },
+      asciidoctor: { ext: 'adoc', mime: 'text/asciidoc', isBinary: false },
       mediawiki:{ ext: 'wiki', mime: 'text/plain', isBinary: false },
-      rtf:      { ext: 'rtf',  mime: 'application/rtf', isBinary: false },
+      dokuwiki: { ext: 'txt',  mime: 'text/plain', isBinary: false },
+      xwiki:    { ext: 'xwiki', mime: 'text/plain', isBinary: false },
+      zimwiki:  { ext: 'txt',  mime: 'text/plain', isBinary: false },
+      jira:     { ext: 'jira', mime: 'text/plain', isBinary: false },
+      textile:  { ext: 'textile', mime: 'text/plain', isBinary: false },
+      muse:     { ext: 'muse', mime: 'text/plain', isBinary: false },
+      haddock:  { ext: 'hs',   mime: 'text/plain', isBinary: false },
+      man:      { ext: '1',    mime: 'text/troff', isBinary: false },
+      ms:       { ext: 'ms',   mime: 'text/troff', isBinary: false },
+      texinfo:  { ext: 'texi', mime: 'application/x-texinfo', isBinary: false },
       plain:    { ext: 'txt',  mime: 'text/plain', isBinary: false },
-      revealjs: { ext: 'html', mime: 'text/html', isBinary: false },
-      slidy:    { ext: 'html', mime: 'text/html', isBinary: false },
+      // Data & bibliography
       json:     { ext: 'json', mime: 'application/json', isBinary: false },
+      native:   { ext: 'native', mime: 'text/plain', isBinary: false },
+      opml:     { ext: 'opml', mime: 'text/x-opml', isBinary: false },
+      docbook4: { ext: 'xml',  mime: 'application/docbook+xml', isBinary: false },
       docbook5: { ext: 'xml',  mime: 'application/docbook+xml', isBinary: false },
       jats:     { ext: 'xml',  mime: 'application/xml', isBinary: false },
-      man:      { ext: '1',    mime: 'text/troff', isBinary: false },
-      typst:    { ext: 'typ',  mime: 'text/plain', isBinary: false }
+      jats_archiving: { ext: 'xml', mime: 'application/xml', isBinary: false },
+      jats_articleauthoring: { ext: 'xml', mime: 'application/xml', isBinary: false },
+      bibtex:   { ext: 'bib',  mime: 'application/x-bibtex', isBinary: false },
+      biblatex: { ext: 'bib',  mime: 'application/x-bibtex', isBinary: false },
+      csljson:  { ext: 'json', mime: 'application/json', isBinary: false }
     };
 
+    const HTML_LIKE_TARGETS = ['html', 'html4', 'revealjs', 'slidy', 'slideous', 's5', 'dzslides', 'epub', 'epub2'];
+
     const EXT_TO_SOURCE_FORMAT = {
-      md: 'markdown',
-      pdf:'pdf',
-      markdown: 'markdown',
-      html: 'html',
-      htm: 'html',
-      docx: 'docx',
-      epub: 'epub',
-      odt: 'odt',
-      tex: 'latex',
-      latex: 'latex',
-      rst: 'rst',
-      org: 'org',
-      wiki: 'mediawiki',
-      adoc: 'asciidoc',
-      asciidoc: 'asciidoc',
-      rtf: 'rtf',
-      csv: 'csv',
-      tsv: 'tsv',
-      json: 'json',
-      xml: 'docbook',
-      man: 'man',
-      textile: 'textile',
-      typ: 'typst'
+      md: 'markdown', markdown: 'markdown', mkd: 'markdown', mdown: 'markdown', txt: 'markdown',
+      html: 'html', htm: 'html', xhtml: 'html',
+      docx: 'docx', pptx: 'pptx', xlsx: 'xlsx', odt: 'odt', epub: 'epub',
+      tex: 'latex', latex: 'latex',
+      rst: 'rst', org: 'org', wiki: 'mediawiki',
+      rtf: 'rtf', csv: 'csv', tsv: 'tsv', json: 'json',
+      xml: 'docbook', textile: 'textile', typ: 'typst',
+      ipynb: 'ipynb', fb2: 'fb2', opml: 'opml', bib: 'bibtex', dj: 'djot',
+      pdf: 'pdf', native: 'native', ris: 'ris', pod: 'pod', t2t: 't2t', muse: 'muse',
+      jira: 'jira', man: 'man', '1': 'man'
     };
 
     function getExtension(filename) {
@@ -1493,9 +1984,9 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
 
     // View Routing
     const VIEW_TITLES = {
-      converter: ['Document Converter', 'Convert files offline in WebAssembly via browser_wasi_shim'],
+      converter: ['Document Converter', 'Pandoc + Typst WebAssembly: 40+ formats and PDF export, fully offline'],
       files: ['File Manager (IndexedDB VFS)', 'Manage persistent files, folders & File System Access API exports'],
-      engine: ['WASM Engine & Live Logger', 'Inspect pandoc.wasm cache, WASI runtime & real-time telemetry']
+      engine: ['WASM Engines & Live Logger', 'Inspect pandoc.wasm / typst.wasm caches, WASI runtime & real-time telemetry']
     };
 
     function switchView(viewName) {
@@ -1548,6 +2039,10 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         toSelect.value = 'markdown';
       } else if (ext === 'md' || ext === 'markdown') {
         toSelect.value = 'html';
+      } else if (ext === 'typ') {
+        toSelect.value = 'pdf';
+      } else if (ext === 'pdf') {
+        toSelect.value = 'markdown';
       }
       logEvent('INFO', `Selected source document: "${fileRecord.name}" (${formatBytes(fileRecord.data.byteLength)})`);
     }
@@ -1639,11 +2134,19 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
         return;
       }
 
-      if (!wasmState.wasmModule) {
+      const src = appState.selectedSourceFile;
+      const fromFmt = document.getElementById('conv-from-format').value;
+      const toFmt = document.getElementById('conv-to-format').value;
+      const srcExt = getExtension(src.name);
+      const isPdfSource = fromFmt === 'pdf' || (fromFmt === 'auto' && srcExt === 'pdf');
+      const isTypstSource = fromFmt === 'typst' || (fromFmt === 'auto' && srcExt === 'typ');
+      const toPdf = toFmt === 'pdf';
+      const directTypst = toPdf && isTypstSource; // .typ -> PDF needs no Pandoc
+
+      if (!directTypst && !wasmState.wasmModule) {
         showToast('WASM Not Downloaded', 'Click "Download pandoc.wasm" in the top banner first.', 'warning');
         return;
       }
-
       if (wasmState.isConverting) return;
       wasmState.isConverting = true;
 
@@ -1651,41 +2154,89 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       const btnLabel = document.getElementById('convert-btn-label');
       btn.disabled = true;
       btn.classList.add('opacity-75');
-      btnLabel.textContent = 'Converting via WASI...';
+      btnLabel.textContent = 'Converting...';
 
       try {
-        const src = appState.selectedSourceFile;
-        const fromFmt = document.getElementById('conv-from-format').value;
-        const toFmt = document.getElementById('conv-to-format').value;
-        const targetMeta = TARGET_FORMAT_META[toFmt] || { ext: 'txt', mime: 'text/plain', isBinary: false };
+        const targetMeta = TARGET_FORMAT_META[toFmt] || { ext: toFmt, mime: 'text/plain', isBinary: false };
+        const baseName = getBaseName(src.name);
+        const outputFileName = `${baseName}.${targetMeta.ext}`;
 
+        // ---- Flags -----------------------------------------------------------
         const flags = [];
-        if (document.getElementById('opt-standalone').checked) flags.push('-s');
+        if (document.getElementById('opt-standalone').checked || toPdf) flags.push('-s');
         if (document.getElementById('opt-toc').checked) flags.push('--toc');
         if (document.getElementById('opt-number-sections').checked) flags.push('--number-sections');
-        if (document.getElementById('opt-katex').checked) flags.push('--katex');
+        if (document.getElementById('opt-katex').checked && HTML_LIKE_TARGETS.includes(toFmt)) flags.push('--katex');
+        if (toPdf || toFmt === 'typst') {
+          flags.push('-V', `papersize=${document.getElementById('opt-papersize').value}`);
+          flags.push('-V', `fontsize=${document.getElementById('opt-fontsize').value}`);
+        }
 
-        const outputFileName = `${getBaseName(src.name)}.${targetMeta.ext}`;
+        // ---- Input preparation (PDF input -> Markdown text) -------------------
+        let inputBytes = src.data;
+        let inputName = src.name;
+        let effectiveFrom = fromFmt;
+        if (isPdfSource) {
+          btnLabel.textContent = 'Reading PDF text...';
+          const md = await extractPdfAsMarkdown(src.data);
+          inputBytes = new TextEncoder().encode(md).buffer;
+          inputName = `${baseName}.md`;
+          effectiveFrom = 'markdown';
+        }
 
-        const result = await runPandocConversion({
-          inputBytes: src.data,
-          inputFileName: src.name,
-          fromFormat: fromFmt,
-          toFormat: toFmt,
-          outputFileName,
-          flags
-        });
+        let outputBytes;
+        let elapsedMs = 0;
+        let rawOverride = null;
+
+        if (toPdf) {
+          // ---- Pandoc -> Typst -> PDF -----------------------------------------
+          let typstSource;
+          if (directTypst) {
+            typstSource = new TextDecoder().decode(src.data);
+            logEvent('INFO', 'Typst source detected: compiling straight to PDF (Pandoc skipped).');
+          } else {
+            btnLabel.textContent = 'Pandoc → Typst...';
+            const r = await runPandocConversion({
+              inputBytes,
+              inputFileName: inputName,
+              fromFormat: effectiveFrom,
+              toFormat: 'typst',
+              outputFileName: `${baseName}.typ`,
+              flags
+            });
+            typstSource = new TextDecoder().decode(r.outputBytes);
+            elapsedMs += r.elapsedMs;
+          }
+          btnLabel.textContent = typstState.status === 'ready' ? 'Typesetting PDF...' : 'Starting Typst...';
+          const t0 = performance.now();
+          outputBytes = await compileTypstToPdf(typstSource);
+          elapsedMs += Math.round(performance.now() - t0);
+          rawOverride = `[PDF generated via Typst]\n\nFile: ${outputFileName}\nSize: ${formatBytes(outputBytes.byteLength)}\n\n--- Typst source ---\n${typstSource}`;
+        } else {
+          btnLabel.textContent = 'Converting via WASI...';
+          const r = await runPandocConversion({
+            inputBytes,
+            inputFileName: inputName,
+            fromFormat: effectiveFrom,
+            toFormat: toFmt,
+            outputFileName,
+            flags
+          });
+          outputBytes = r.outputBytes;
+          elapsedMs = r.elapsedMs;
+        }
 
         appState.lastConversionResult = {
           name: outputFileName,
           mimeType: targetMeta.mime,
-          data: result.outputBytes,
+          data: outputBytes,
           isBinary: targetMeta.isBinary,
-          targetFormat: toFmt
+          targetFormat: toFmt,
+          rawOverride
         };
 
         renderConversionOutput();
-        showToast('Conversion Complete', `Generated ${outputFileName} in ${result.elapsedMs} ms.`, 'success');
+        showToast('Conversion Complete', `Generated ${outputFileName} in ${elapsedMs} ms.`, 'success');
       } catch (err) {
         logEvent('ERROR', `Conversion error: ${err.message}`);
         showToast('Conversion Failed', err.message, 'error');
@@ -1698,6 +2249,8 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
     });
 
     // Render Conversion Result in Right Pane
+    let activePdfPreviewUrl = null;
+
     function renderConversionOutput() {
       const res = appState.lastConversionResult;
       if (!res) return;
@@ -1714,7 +2267,24 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       const renderedView = document.getElementById('output-rendered-view');
       const rawView = document.getElementById('output-raw-view');
 
-      if (res.isBinary) {
+      if (activePdfPreviewUrl) {
+        URL.revokeObjectURL(activePdfPreviewUrl);
+        activePdfPreviewUrl = null;
+      }
+
+      if (res.targetFormat === 'pdf') {
+        activePdfPreviewUrl = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+        rawView.textContent = res.rawOverride || `[PDF] ${res.name} (${formatBytes(res.data.byteLength)})`;
+        renderedView.innerHTML = `
+          <div class="space-y-2">
+            <iframe src="${activePdfPreviewUrl}" title="PDF preview" class="w-full h-[60vh] min-h-[320px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white"></iframe>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Preview not showing (common on mobile)?
+              <a href="${activePdfPreviewUrl}" target="_blank" rel="noopener" class="font-semibold">Open the PDF in a new tab</a>
+              or use Download below. The Raw tab shows the generated Typst source.
+            </p>
+          </div>`;
+      } else if (res.isBinary) {
         const summary = `[Binary Document Ready]\n\nFile Name : ${res.name}\nFormat    : ${res.targetFormat.toUpperCase()}\nMIME Type : ${res.mimeType}\nByte Size : ${res.data.byteLength.toLocaleString()} bytes (${formatBytes(res.data.byteLength)})\n\nClick "Download File", "Save As (Files API)", or "Save to VFS" below to export this binary file.`;
         rawView.textContent = summary;
         renderedView.innerHTML = `<div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-200 space-y-2">
@@ -1724,7 +2294,7 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       } else {
         const text = new TextDecoder().decode(res.data);
         rawView.textContent = text;
-        if (['html', 'revealjs', 'slidy'].includes(res.targetFormat)) {
+        if (['html', 'html4', 'revealjs', 'slidy', 'slideous', 's5', 'dzslides'].includes(res.targetFormat)) {
           // Strip outer html/head/body tags if standalone for clean inline preview
           const bodyMatch = text.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
           renderedView.innerHTML = bodyMatch ? bodyMatch[1] : text;
@@ -1883,7 +2453,7 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
       for (const file of filtered) {
         const ext = getExtension(file.name) || 'file';
         const dateStr = new Date(file.updatedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-        const isTextEditable = ['md', 'markdown', 'html', 'htm', 'txt', 'tex', 'rst', 'org', 'json', 'csv', 'xml', 'adoc'].includes(ext);
+        const isTextEditable = ['md', 'markdown', 'html', 'htm', 'txt', 'tex', 'rst', 'org', 'json', 'csv', 'tsv', 'xml', 'adoc', 'typ', 'bib', 'textile', 'opml', 'ipynb', 'wiki', 'dj'].includes(ext);
 
         const card = document.createElement('div');
         card.className = 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3 shadow-2xs hover:border-brand-400 dark:hover:border-brand-600 transition';
@@ -2019,6 +2589,31 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
     });
     document.getElementById('engine-download-btn').addEventListener('click', downloadPandocWasm);
 
+    // Typst engine controls
+    async function manualTypstLoad() {
+      try {
+        await ensureTypstReady({ force: !!typstState.wasmBytes && typstState.status === 'ready' });
+        showToast('typst.wasm Ready', 'PDF export is available offline.', 'success');
+      } catch (err) {
+        showToast('Typst Failed', err.message, 'error');
+      }
+    }
+    document.getElementById('typst-download-btn').addEventListener('click', manualTypstLoad);
+    document.getElementById('drawer-download-typst-btn').addEventListener('click', () => {
+      closeDrawer();
+      manualTypstLoad();
+    });
+    document.getElementById('typst-clear-cache-btn').addEventListener('click', async () => {
+      await vfs.deleteSystemBlob(TYPST_CACHE_KEY);
+      typstState.wasmBytes = null;
+      typstState.status = 'not_downloaded';
+      typstState.lastCompileMs = null;
+      updateTypstUI();
+      await updateStorageQuotaUI();
+      logEvent('IDB', 'Cleared cached typst compiler from IndexedDB.');
+      showToast('Typst Cache Cleared', 'typst.wasm removed from IndexedDB (reload the page to fully reset the runtime).', 'info');
+    });
+
     document.getElementById('engine-clear-cache-btn').addEventListener('click', async () => {
       await vfs.deleteSystemBlob(WASM_CACHE_KEY);
       wasmState.wasmBytes = null;
@@ -2091,6 +2686,7 @@ This document lives inside your browser's **IndexedDB Virtual Filesystem** (\`Pa
 
       // Restore cached pandoc.wasm if user previously downloaded it (no auto-network download)
       await restoreCachedWasmIfPresent();
+      await restoreCachedTypstIfPresent();
     });
   </script>
 </body>
